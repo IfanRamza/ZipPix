@@ -1,21 +1,25 @@
-import type { ParsedMetadata } from '@/lib/metadataParser';
-import { hasSignificantMetadata } from '@/lib/metadataParser';
 import { cn } from '@/lib/utils';
+import type { ParsedMetadata } from '@/types';
 import { Calendar, Camera, ChevronDown, MapPin, ShieldCheck, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 interface MetadataViewerProps {
-  metadata: ParsedMetadata | null;
+  /** Null when the file was checked and is clean */
+  metadata: ParsedMetadata | 'unknown' | null;
 }
 
 export function MetadataViewer({ metadata }: MetadataViewerProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  if (!metadata || !hasSignificantMetadata(metadata)) {
+  if (!metadata || metadata === 'unknown') {
     return (
       <div className='bg-card shadow-card flex items-center gap-3 rounded-2xl px-4 py-3.5 text-[15px]'>
         <ShieldCheck className='text-success size-5' />
-        <span>No personal metadata found in this image.</span>
+        <span>
+          {metadata
+            ? 'Any hidden metadata in this file will be removed.'
+            : 'No personal metadata found in this image.'}
+        </span>
       </div>
     );
   }
@@ -39,7 +43,7 @@ export function MetadataViewer({ metadata }: MetadataViewerProps) {
               camera?.make && 'Camera',
               hasGps && 'GPS location',
               dateTime && 'Date',
-              software && 'Software',
+              software && 'Software & author',
             ]
               .filter(Boolean)
               .join(' · ')}

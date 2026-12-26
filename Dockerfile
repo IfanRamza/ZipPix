@@ -1,21 +1,23 @@
 # Pinned to an exact release so security fixes are deliberate upgrades.
-# 1.4.4 fixes the bundled Brotli decoder (CVE-2026-111497, GHSA-663w-cv8g-jj2p).
-ARG BUN_VERSION=1.4.4
+# Keep in step with "packageManager" in package.json, which CI installs.
+FROM oven/bun:1.4.5-alpine AS base
 
 # ── Stage 1: Install & Build ──
-FROM oven/bun:${BUN_VERSION}-alpine AS build
+FROM base AS build
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+  bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
 # ── Stage 2: Production ──
-FROM oven/bun:${BUN_VERSION}-alpine
+FROM base
 ENV NODE_ENV=production
 # Pick up Alpine package fixes released after the base image was built
 RUN apk upgrade --no-cache
 WORKDIR /app
+# Root-owned on purpose: the server only reads these files
 COPY --from=build /app/dist ./dist
 COPY serve.ts .
 

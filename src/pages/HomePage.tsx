@@ -1,11 +1,14 @@
 import { ComparisonSlider } from '@/components/ComparisonSlider';
 import { ControlPanel } from '@/components/ControlPanel';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FeatureGrid } from '@/components/FeatureGrid';
 import { FilenameEditor } from '@/components/FilenameEditor';
 import { ACCEPTED_TYPES, ImageUploader } from '@/components/ImageUploader';
+import { Landing } from '@/components/Landing';
+import { LoadError } from '@/components/LoadError';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { MetadataViewer } from '@/components/MetadataViewer';
-import { Hero, PageShell } from '@/components/PageShell';
+import { PageShell, WaveUnderline } from '@/components/PageShell';
 import { StatsDisplay } from '@/components/StatsDisplay';
 import { Button } from '@/components/ui/button';
 import { useCompressionWorker } from '@/hooks/useCompressionWorker';
@@ -13,7 +16,7 @@ import { usePasteImages } from '@/hooks/usePasteImages';
 import { getEditedSize } from '@/lib/editPipeline';
 import { formatLabel, getFileExtension } from '@/lib/formats';
 import { downloadFile } from '@/lib/image';
-import { prepareImage, sourceOf, verifyImageFiles } from '@/lib/intake';
+import { INTAKE_MESSAGES, prepareImage, sourceOf } from '@/lib/intake';
 import { cn, defaultOutputBase } from '@/lib/utils';
 import { useBatchStore } from '@/store/batchStore';
 import { useImageStore } from '@/store/imageStore';
@@ -33,6 +36,7 @@ function describeEdits(edit: EditState): string[] {
   if (edit.flipHorizontal || edit.flipVertical) chips.push('Flipped');
   if (edit.brightness || edit.contrast || edit.saturation) chips.push('Adjusted');
   if (edit.removeBackground) chips.push('Background removed');
+  if (edit.watermark) chips.push('Watermarked');
   return chips;
 }
 
@@ -59,6 +63,8 @@ export function HomePage() {
   const [outputBase, setOutputBase] = useState(() =>
     originalImage ? defaultOutputBase(originalImage.file.name) : '',
   );
+  /** Why the image picked to replace the current one could not be used */
+  const [openError, setOpenError] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { compress } = useCompressionWorker();
@@ -78,24 +84,26 @@ export function HomePage() {
     try {
       const result = await prepareImage(file);
       if (result.ok) await handleUpload(result.file);
+      setOpenError(result.ok ? null : INTAKE_MESSAGES[result.error]);
     } catch (error) {
       console.warn('Could not open image', error);
+      setOpenError(INTAKE_MESSAGES.corrupt);
     }
   };
 
   // Several images at once: hand them to batch mode instead of dropping all but one
-  const sendToBatch = async (files: File[]) => {
-    const { verified } = await verifyImageFiles(files);
-    if (!verified.length) return;
-    useBatchStore.getState().addItems(verified);
+  const sendToBatch = async (files: File[]): Promise<string | null> => {
+    const added = await useBatchStore.getState().addFiles(files);
+    if (!added) return useBatchStore.getState().notice;
     navigate('/batch');
+    return null;
   };
 
   // With an image open, pasting replaces it (the uploader handles paste before that)
-  usePasteImages(
-    (files) => void (files.length > 1 ? sendToBatch(files) : handleReplace(files[0])),
-    !!originalImage && !isEditing,
-  );
+  usePasteImages((files) => {
+    if (files.length > 1) void sendToBatch(files).then(setOpenError);
+    else void handleReplace(files[0]);
+  }, !!originalImage && !isEditing);
 
   const editedSize = useMemo(
     () => (originalImage ? getEditedSize(originalImage.dimensions, editState) : undefined),
@@ -104,23 +112,19 @@ export function HomePage() {
 
   if (!originalImage) {
     return (
-      <PageShell className='relative isolate pt-14 pb-20 sm:pt-20'>
-        <div aria-hidden className='hero-glow absolute inset-x-0 top-0 -z-10 h-130' />
-        <Hero
-          title={
-            <>
-              Smaller images.
-              <br />
-              <span className='text-brand'>Nothing uploaded.</span>
-            </>
-          }
-          subtitle='Compress, resize and convert right in your browser.'
-        />
-        <div className='motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 mx-auto mt-10 max-w-2xl duration-700'>
-          <ImageUploader onUpload={handleUpload} onMultiple={sendToBatch} />
-        </div>
-        <FeatureGrid className='mx-auto mt-16 max-w-4xl' />
-      </PageShell>
+      <Landing
+        title={
+          <>
+            Smaller images.
+            <br />
+            <WaveUnderline>Nothing uploaded.</WaveUnderline>
+          </>
+        }
+        subtitle='Compress, resize and convert right in your browser.'
+        uploader={<ImageUploader onUpload={handleUpload} onMultiple={sendToBatch} />}
+      >
+        <FeatureGrid className='mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6' />
+      </Landing>
     );
   }
 
@@ -132,19 +136,31 @@ export function HomePage() {
   return (
     <PageShell className='py-6 sm:py-10'>
       {isEditing && (
-        <Suspense
+        <ErrorBoundary
           fallback={
-            <div className='fixed inset-0 z-50 flex items-center justify-center bg-black text-white'>
-              <LoadingSpinner size={28} />
+            <div className='bg-background fixed inset-0 z-50 flex items-center justify-center px-4'>
+              <LoadError>
+                <Button variant='secondary' onClick={() => setIsEditing(false)}>
+                  Back to my image
+                </Button>
+              </LoadError>
             </div>
           }
         >
-          <ImageEditor
-            file={originalImage.file}
-            imageUrl={originalImage.previewUrl}
-            onClose={() => setIsEditing(false)}
-          />
-        </Suspense>
+          <Suspense
+            fallback={
+              <div className='editor-theme bg-background text-foreground fixed inset-0 z-50 flex items-center justify-center'>
+                <LoadingSpinner size={28} />
+              </div>
+            }
+          >
+            <ImageEditor
+              file={originalImage.file}
+              imageUrl={originalImage.previewUrl}
+              onClose={() => setIsEditing(false)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       <input
@@ -162,7 +178,7 @@ export function HomePage() {
       {/* Header */}
       <div className='mb-6 flex flex-wrap items-end justify-between gap-4'>
         <div className='min-w-0'>
-          <h1 className='truncate text-[28px] font-semibold tracking-tight sm:text-[34px]'>
+          <h1 className='truncate text-[28px] font-semibold sm:text-[34px]'>
             {originalImage.file.name}
           </h1>
           <div className='mt-1 flex flex-wrap gap-1.5'>
@@ -197,6 +213,12 @@ export function HomePage() {
           </Button>
         </div>
       </div>
+
+      {openError && (
+        <div className='mb-6'>
+          <Notice tone='error'>{openError}</Notice>
+        </div>
+      )}
 
       <div className='grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8'>
         {/* Preview column */}
@@ -271,6 +293,9 @@ export function HomePage() {
                 This file is larger than the original. Try a lower quality or another format.
               </Notice>
             )
+          )}
+          {sourceOf(originalImage.file).type === 'image/gif' && (
+            <Notice tone='info'>If this GIF is animated, only its first frame is kept.</Notice>
           )}
           {status.error && <Notice tone='error'>{status.error}</Notice>}
         </aside>

@@ -169,6 +169,132 @@ test.describe('Single image flow', () => {
     await expect(page.getByText('WebP · 100×300')).toBeVisible();
   });
 
+  test('edits can be undone, redone and compared with the original', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: makePng(400, 300),
+    });
+    await page.getByRole('button', { name: 'Edit' }).click();
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const reading = (name: string) => page.getByRole('button', { name: `Reset ${name}` });
+    await expect(undo).toBeDisabled();
+
+    // A burst on one slider is one step; another slider starts a new one
+    const brightness = page.getByRole('slider', { name: 'Brightness' });
+    for (let i = 0; i < 5; i++) await brightness.press('ArrowRight');
+    await page.getByRole('slider', { name: 'Contrast' }).press('ArrowLeft');
+    await undo.click();
+    await expect(reading('contrast')).toHaveText('0');
+    await expect(reading('brightness')).toHaveText('+5');
+    await page.keyboard.press('Control+z');
+    await expect(reading('brightness')).toHaveText('0');
+    await expect(undo).toBeDisabled();
+    await page.keyboard.press('Control+Shift+z');
+    await expect(reading('brightness')).toHaveText('+5');
+
+    const compare = page.getByRole('button', { name: 'Hold for original' });
+    const original = page.getByRole('dialog').getByRole('img', { name: 'Original' });
+    await compare.hover();
+    await page.mouse.down();
+    await expect(original).toBeVisible();
+    await page.mouse.up();
+    await expect(original).toBeHidden();
+  });
+
+  test('the AI model is only fetched once background removal is switched on', async ({ page }) => {
+    let requests = 0;
+    await page.route('**staticimgly.com/**', (route) => {
+      requests++;
+      return route.abort();
+    });
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('switch', { name: 'Remove background' })).toBeVisible();
+    // Long enough for the runtime to load, had it been asked to
+    await page.waitForTimeout(2000);
+    expect(requests).toBe(0);
+    await page.getByRole('switch', { name: 'Remove background' }).click();
+    await expect.poll(() => requests).toBeGreaterThan(0);
+  });
+
+  test('a filter sets the colour sliders and shows up in the export', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('button', { name: 'Original', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Mono' }).click();
+    await expect(page.getByRole('button', { name: 'Reset saturation' })).toHaveText('-100');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByText('Adjusted')).toBeVisible();
+    const colourful = () =>
+      page.getByRole('img', { name: 'Compressed result' }).evaluate(async (img) => {
+        // Between two results the image is briefly not loaded; polling tries again
+        if (!(img as HTMLImageElement).naturalWidth) return null;
+        const bitmap = await createImageBitmap(img as HTMLImageElement);
+        const ctx = new OffscreenCanvas(192, 192).getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        const { data } = ctx.getImageData(0, 0, 192, 192);
+        // Lossy chroma leaves small differences between the channels
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 250 && Math.abs(data[i] - data[i + 2]) > 24) return true;
+        }
+        return false;
+      });
+    await expect.poll(colourful).toBe(false);
+  });
+
+  test('a tall image fits the crop tool, handles included', async ({ page }) => {
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      await page.locator('input[type="file"]').setInputFiles({
+        name: 'tall.png',
+        mimeType: 'image/png',
+        buffer: makePng(900, 1600),
+      });
+      await page.getByRole('button', { name: 'Edit' }).click();
+      await page.getByRole('radio', { name: 'Crop' }).click();
+      const image = (await page.getByRole('img', { name: 'Crop area' }).boundingBox())!;
+      const panel = (await page.getByRole('heading', { name: 'Aspect ratio' }).boundingBox())!;
+      expect(image.height).toBeGreaterThan(200);
+      // On phones the panel sits below the image
+      const limit = viewport.width < 768 ? panel.y : viewport.height;
+      expect(image.y + image.height).toBeLessThan(limit);
+    }
+  });
+
+  test('visiting the crop tool only crops once the selection changes', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: makePng(400, 300),
+    });
+    const visitCrop = async (change?: () => Promise<void>) => {
+      await page.getByRole('button', { name: 'Edit' }).click();
+      await page.getByRole('radio', { name: 'Crop' }).click();
+      await expect(page.getByRole('img', { name: 'Crop area' })).toBeVisible();
+      await change?.();
+      await page.getByRole('radio', { name: 'Adjust' }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
+    };
+    await visitCrop();
+    await expect(page.getByText('No edits')).toBeVisible();
+
+    await visitCrop(() => page.getByRole('button', { name: 'Square' }).click());
+    const chip = page.getByText(/^Cropped \d+×\d+$/);
+    const size = await chip.textContent();
+    // Coming back shows the same crop and leaves it alone
+    await visitCrop();
+    await expect(chip).toHaveText(size!);
+  });
+
   test('accepts an image pasted from the clipboard', async ({ page }) => {
     await page.goto('/');
     // The page is lazy-loaded: its paste listener exists once the dropzone renders
@@ -184,6 +310,49 @@ test.describe('Single image flow', () => {
     }, png);
     await expect(page.getByRole('heading', { name: /^pasted-.*\.png$/ })).toBeVisible();
     await expect(page.getByText('WebP · 120×80')).toBeVisible();
+  });
+
+  test('says why files were not used', async ({ page }) => {
+    const broken = { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('nope') };
+    const image = { name: 'ok.png', mimeType: 'image/png', buffer: makePng(8, 8) };
+    const input = page.locator('input[type="file"]').first();
+    const mismatch = page.getByText("This file's contents don't match an image format.");
+
+    await page.goto('/');
+    await input.setInputFiles([broken, broken]);
+    await expect(page.getByRole('alert')).toHaveText('Added 0. Skipped 2 unsupported or invalid.');
+
+    // "New Image" keeps the current one and explains; the next good file clears the message
+    await input.setInputFiles(image);
+    await expect(page.getByRole('heading', { name: 'ok.png' })).toBeVisible();
+    await input.setInputFiles(broken);
+    await expect(mismatch).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ok.png' })).toBeVisible();
+    await input.setInputFiles({ ...image, name: 'next.png' });
+    await expect(page.getByRole('heading', { name: 'next.png' })).toBeVisible();
+    await expect(mismatch).toBeHidden();
+  });
+
+  test('warns that an animated GIF becomes a still image', async ({ page }) => {
+    const gif = {
+      name: 'wave.gif',
+      mimeType: 'image/gif',
+      buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+    };
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles(gif);
+    await expect(page.getByText(/only its first frame is kept/)).toBeVisible();
+    await page.goto('/batch');
+    await page.locator('input[type="file"]').setInputFiles(gif);
+    await expect(page.getByText(/first frame only/)).toBeVisible();
+  });
+
+  test('says how many images did not fit in the batch', async ({ page }) => {
+    await page.goto('/');
+    const image = { name: 'a.png', mimeType: 'image/png', buffer: makePng(8, 8) };
+    await page.locator('input[type="file"]').setInputFiles(Array(23).fill(image));
+    await expect(page).toHaveURL('/batch');
+    await expect(page.getByText('Added 20. Skipped 3 over the 20-image limit.')).toBeVisible();
   });
 
   test('sends several picked images to batch mode', async ({ page }) => {
@@ -325,6 +494,89 @@ test.describe('Advanced options', () => {
   });
 });
 
+test.describe('Watermark', () => {
+  test('is previewed in the editor and stamped onto the export', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'plain.png',
+      mimeType: 'image/png',
+      buffer: makePng(400, 300),
+    });
+    await page.getByRole('radio', { name: 'PNG' }).click();
+    await expect(page.getByText('PNG · 400×300').nth(1)).toBeVisible();
+
+    /** Which corners of the (otherwise flat grey) result contain other colours */
+    const exported = () =>
+      page.getByRole('img', { name: 'Compressed result' }).evaluate(async (img) => {
+        // Between two results the image is briefly not loaded; polling tries again
+        if (!(img as HTMLImageElement).naturalWidth) return null;
+        const bitmap = await createImageBitmap(img as HTMLImageElement);
+        const ctx = new OffscreenCanvas(400, 300).getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        const busy = (x: number, y: number) =>
+          ctx.getImageData(x, y, 200, 150).data.some((v, i) => i % 4 !== 3 && v !== 0x60);
+        return { topLeft: busy(0, 0), bottomRight: busy(200, 150) };
+      });
+    /** Same question for the transparent preview layer */
+    const previewed = () =>
+      page.locator('canvas').evaluate((el) => {
+        const ctx = (el as HTMLCanvasElement).getContext('2d')!;
+        const busy = (x: number, y: number) =>
+          ctx.getImageData(x, y, 200, 150).data.some((v) => v !== 0);
+        return { topLeft: busy(0, 0), bottomRight: busy(200, 150) };
+      });
+    const openTab = async () => {
+      await page.getByRole('button', { name: 'Edit' }).click();
+      await page.getByRole('radio', { name: 'Watermark' }).click();
+    };
+
+    await openTab();
+    await page.getByLabel('Watermark text').fill('ZipPix');
+    await page.getByRole('radio', { name: 'Bottom right' }).click();
+    await expect.poll(previewed).toEqual({ topLeft: false, bottomRight: true });
+
+    // The layer covers the image exactly, or the preview would lie about the position
+    const image = await page.getByRole('img', { name: 'Edited preview' }).boundingBox();
+    const layer = await page.locator('canvas').boundingBox();
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(image![key] - layer![key])).toBeLessThan(1);
+    }
+
+    // Dragging moves the text and leaves every named spot unselected
+    await page.mouse.move(layer!.x + layer!.width * 0.8, layer!.y + layer!.height * 0.8);
+    await page.mouse.down();
+    await page.mouse.move(layer!.x + layer!.width * 0.2, layer!.y + layer!.height * 0.2, {
+      steps: 4,
+    });
+    await page.mouse.up();
+    await expect.poll(previewed).toEqual({ topLeft: true, bottomRight: false });
+    await expect(page.getByRole('radio', { name: 'Bottom right' })).not.toBeChecked();
+    // The whole drag is one step
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(previewed).toEqual({ topLeft: false, bottomRight: true });
+
+    await page.getByRole('switch', { name: 'Repeat pattern' }).click();
+    await expect.poll(previewed).toEqual({ topLeft: true, bottomRight: true });
+    await page.getByRole('switch', { name: 'Repeat pattern' }).click();
+
+    // On the 3×3 grid, up moves by a row: bottom right → right → top right
+    await page.getByRole('radio', { name: 'Bottom right' }).press('ArrowUp');
+    await expect(page.getByRole('radio', { name: 'Right', exact: true })).toBeChecked();
+    await page.getByRole('radio', { name: 'Bottom right' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByText('Watermarked')).toBeVisible();
+    await expect.poll(exported).toEqual({ topLeft: false, bottomRight: true });
+
+    await openTab();
+    await page.getByRole('button', { name: /^Auto-fill/ }).click();
+    await expect(page.getByLabel('Watermark text')).toHaveValue(/^Verification, \d\d-\d\d-\d{4}$/);
+    await page.getByRole('button', { name: 'Remove watermark' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect.poll(exported).toEqual({ topLeft: false, bottomRight: false });
+    await expect(page.getByText('No edits')).toBeVisible();
+  });
+});
+
 test.describe('Batch flow', () => {
   test('processes several images and downloads a ZIP', async ({ page }) => {
     await page.goto('/batch');
@@ -398,5 +650,53 @@ test.describe('Remembered settings', () => {
     });
     await expect(page.getByText('JPEG · 120×80')).toBeVisible();
     await expect(page.getByRole('radio', { name: 'JPEG' })).toBeChecked();
+  });
+});
+
+test.describe('Missing files', () => {
+  const gone = { status: 404, body: 'Not Found' };
+
+  test('a page that cannot load shows a way out and keeps the open image', async ({ page }) => {
+    await page.route('**/pages/BatchPage*', (route) => route.fulfill(gone));
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
+    await page.getByRole('link', { name: 'Batch' }).click();
+    await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+    await page.getByRole('link', { name: 'Single' }).click();
+    await expect(page.getByRole('heading', { name: 'icon-192.png' })).toBeVisible();
+  });
+
+  test('a compressor that cannot load is reported, and recovers', async ({ page }) => {
+    await page.route('**/compression.worker*', (route) => route.abort());
+    const failed = page.getByText(/The compressor stopped unexpectedly/);
+
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await expect(failed).toBeVisible();
+    await page.getByRole('radio', { name: 'JPEG' }).click();
+    await expect(failed).toBeVisible();
+    await expect(page.getByText('Compressing…')).toBeHidden();
+
+    await page.getByRole('link', { name: 'Batch' }).click();
+    await expect(page.getByText('Drop up to 20 images')).toBeVisible();
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(['public/icon-192.png', 'public/icon-512.png']);
+    await page.getByRole('button', { name: 'Start Processing' }).click();
+    await expect(page.getByText('2 failed — start again to retry.')).toBeVisible();
+
+    await page.unroute('**/compression.worker*');
+    await page.getByRole('button', { name: 'Start Processing' }).click();
+    await expect(page.getByText('2/2')).toBeVisible();
+  });
+
+  test('an editor that cannot load does not take the image with it', async ({ page }) => {
+    await page.route('**/components/ImageEditor*', (route) => route.fulfill(gone));
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('button', { name: 'Back to my image' }).click();
+    await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
   });
 });

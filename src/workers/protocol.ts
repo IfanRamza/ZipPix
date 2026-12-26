@@ -27,6 +27,10 @@ export type CompressionResponse =
     }
   | { type: 'ERROR'; id: string; error: string };
 
+/** The worker itself failed (its code didn't load, or it crashed) rather than one image */
+export const WORKER_FAILED =
+  'The compressor stopped unexpectedly. Check your connection and try again.';
+
 export function createCompressionWorker(): Worker {
   return new Worker(new URL('./compression.worker.ts', import.meta.url), { type: 'module' });
 }

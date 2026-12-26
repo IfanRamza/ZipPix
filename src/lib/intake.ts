@@ -4,7 +4,7 @@ import { validateFileType } from '@/lib/utils';
 
 export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
-export type IntakeError = 'type' | 'size' | 'signature' | 'decode';
+export type IntakeError = 'type' | 'size' | 'signature' | 'decode' | 'corrupt';
 export type IntakeResult = { ok: true; file: File } | { ok: false; error: IntakeError };
 
 export const INTAKE_MESSAGES: Record<IntakeError, string> = {
@@ -12,6 +12,7 @@ export const INTAKE_MESSAGES: Record<IntakeError, string> = {
   size: `File is larger than ${MAX_FILE_SIZE / 1024 / 1024} MB.`,
   signature: "This file's contents don't match an image format.",
   decode: 'This HEIC image could not be converted. It may be corrupted.',
+  corrupt: 'This image could not be opened. It may be corrupted or empty.',
 };
 
 /** What the user actually supplied, before any conversion */

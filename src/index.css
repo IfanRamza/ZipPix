@@ -1,17 +1,20 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource-variable/fredoka';
 
 /* Dark mode follows the OS setting — no JS, no flash of the wrong theme */
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 /* ============================================
-   ZipPix design tokens — neutral surfaces, one vivid brand hue
+   ZipPix design tokens — sea, sand and one coral accent
    ============================================ */
 
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter Variable', 'Inter',
     'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Headings and illustrations only; body text stays on the system font */
+  --font-display: 'Fredoka Variable', ui-rounded, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'Menlo', 'Consolas', monospace;
 
   --radius: 0.875rem;
@@ -39,67 +42,181 @@
   --color-input: var(--secondary);
   --color-ring: var(--ring);
   --color-hairline: var(--hairline);
-}
+  --color-raised: var(--raised);
+  --color-sand: var(--sand);
+  --color-deep: var(--deep);
+  --color-coral: var(--coral);
 
-:root {
-  color-scheme: light dark;
+  --animate-wave: wave 12s linear infinite;
+  --animate-bob: bob 5s ease-in-out infinite;
+  --animate-sway: sway 6s ease-in-out infinite;
+  --animate-drift: drift 16s ease-in-out infinite;
+  --animate-lap: lap 5s ease-in-out infinite;
+  --animate-ripple: ripple 7s ease-in-out infinite;
+  --animate-course: course 1.4s linear infinite;
+  --animate-rise: rise 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-draw: draw 900ms 400ms ease-out backwards;
 
-  --background: #f6f6fa;
-  --foreground: #17171f;
-  --card: #ffffff;
-  --popover: #ffffff;
-  --primary: #5b3df5;
-  --primary-hover: #4c2fe0;
-  --primary-foreground: #ffffff;
-  --secondary: rgb(118 118 128 / 0.12);
-  --muted-foreground: #6b6b78;
-  --destructive: #d70015;
-  --success: #1d8139;
-  --warning: #b25000;
-  --link: #4f35e6;
-  --border: rgb(0 0 0 / 0.08);
-  --hairline: rgb(0 0 0 / 0.1);
-  --ring: rgb(91 61 245 / 0.45);
-  --nav: rgb(246 246 250 / 0.72);
-  --brand-gradient: linear-gradient(110deg, #4f46e5, #c026d3 55%, #f97316);
-  --shadow-card: 0 1px 2px rgb(23 23 31 / 0.04), 0 8px 24px rgb(91 61 245 / 0.06);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0f;
-    --foreground: #f5f5f7;
-    --card: #16161d;
-    --popover: #20202a;
-    --primary: #6a4dff;
-    --primary-hover: #7b62ff;
-    --secondary: rgb(118 118 128 / 0.24);
-    --muted-foreground: #9a9aa8;
-    --destructive: #ff453a;
-    --success: #30d158;
-    --warning: #ff9f0a;
-    --link: #a594ff;
-    --border: rgb(255 255 255 / 0.08);
-    --hairline: rgb(255 255 255 / 0.12);
-    --ring: rgb(165 148 255 / 0.6);
-    --nav: rgb(10 10 15 / 0.72);
-    --brand-gradient: linear-gradient(110deg, #818cf8, #e879f9 55%, #fb923c);
-    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  @keyframes wave {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(-7px);
+    }
+  }
+  @keyframes sway {
+    0%,
+    100% {
+      transform: rotate(-3deg);
+    }
+    50% {
+      transform: rotate(4deg);
+    }
+  }
+  @keyframes drift {
+    50% {
+      transform: translateX(22px);
+    }
+  }
+  @keyframes lap {
+    50% {
+      stroke-width: 30px;
+      stroke-opacity: 0.55;
+    }
+  }
+  @keyframes ripple {
+    50% {
+      transform: translate(12px, -4px);
+    }
+  }
+  @keyframes course {
+    to {
+      stroke-dashoffset: -15;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+  }
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
   }
 }
 
-/* The editor is always dark, like Photos, regardless of system theme */
+/* Daylight on the beach. Text pairs are at least 4.5:1. */
+:root {
+  color-scheme: light dark;
+
+  --background: #eaf7f9;
+  --foreground: #0b2b3a;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --raised: #ffffff;
+  --primary: #0a6f93;
+  --primary-hover: #085a78;
+  --primary-foreground: #ffffff;
+  --secondary: rgb(10 111 147 / 0.1);
+  --muted-foreground: #456270;
+  --destructive: #c4281c;
+  --success: #1a7550;
+  --warning: #9a4b00;
+  --link: #08658a;
+  --border: rgb(11 43 58 / 0.1);
+  --hairline: rgb(11 43 58 / 0.14);
+  --ring: rgb(10 111 147 / 0.45);
+  --nav: rgb(234 247 249 / 0.8);
+  --shadow-card: 0 2px 0 rgb(11 74 99 / 0.08), 0 10px 24px rgb(11 74 99 / 0.07);
+
+  --sky-top: #d9f1f7;
+  --sand: #fbecc9;
+  --deep: #0a4560;
+  --coral: #ff8465;
+  --water-tint: #cdeef4;
+  --wave-back: #7fd3e0;
+  --wave-mid: #35b8d1;
+  --wave-front: var(--deep);
+
+  --scene-sea: #35b8d1;
+  --scene-shallow: #8fdfe8;
+  --scene-side-left: #1596b3;
+  --scene-side-right: #0c7793;
+  --scene-sand: #f8dfa8;
+  --scene-sand-side: #e3bf7b;
+  --scene-sun: #ffc94d;
+  --scene-cloud: #ffffff;
+  --scene-ink: #0b3a4f;
+}
+
+/* The same beach at night */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #071c28;
+    --foreground: #e9f5f8;
+    --card: #0f2c3b;
+    --popover: #163a4c;
+    --raised: #2a5a70;
+    --primary: #0f7a9f;
+    --primary-hover: #0c6888;
+    --secondary: rgb(127 211 224 / 0.14);
+    --muted-foreground: #9dbcc8;
+    --destructive: #ff7a6b;
+    --success: #5fd6a4;
+    --warning: #ffb454;
+    --link: #7fd3e8;
+    --border: rgb(255 255 255 / 0.08);
+    --hairline: rgb(255 255 255 / 0.13);
+    --ring: rgb(127 211 232 / 0.6);
+    --nav: rgb(7 28 40 / 0.8);
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+
+    --sky-top: #0b2740;
+    --sand: #2f2c25;
+    --deep: #041119;
+    --water-tint: #14485d;
+    --wave-back: #135069;
+    --wave-mid: #0d3a4f;
+
+    --scene-sea: #14708c;
+    --scene-shallow: #2f94ab;
+    --scene-side-left: #0d5a73;
+    --scene-side-right: #0a4458;
+    --scene-sand: #c9b283;
+    --scene-sand-side: #9c8557;
+    --scene-sun: #fdf3cf;
+    --scene-cloud: #1d4a62;
+    --scene-ink: #041922;
+  }
+}
+
+/* The editor is always under water: deep sea around the controls, whatever the system theme */
 .editor-theme {
   color-scheme: dark;
-  --foreground: #f5f5f7;
-  --card: #1c1c1e;
-  --popover: #2c2c2e;
-  --secondary: rgb(118 118 128 / 0.24);
-  --muted-foreground: #98989d;
-  --link: #a594ff;
-  --hairline: rgb(255 255 255 / 0.12);
-  --ring: rgb(165 148 255 / 0.6);
-  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --background: #061a26;
+  --foreground: #e9f5f8;
+  --card: #0f2c3b;
+  --popover: #163a4c;
+  --raised: #2a5a70;
+  --primary: #0f7a9f;
+  --primary-hover: #0c6888;
+  --secondary: rgb(127 211 224 / 0.14);
+  --muted-foreground: #9dbcc8;
+  --destructive: #ff7a6b;
+  --link: #7fd3e8;
+  --hairline: rgb(255 255 255 / 0.13);
+  --ring: rgb(127 211 232 / 0.6);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+  /* Neutral on purpose: a tinted surround would skew how the photo's colours look */
+  --photo-surround: #141414;
+  --wave-back: #0a2b3b;
+  --wave-mid: #0b3345;
+  --wave-front: #0c3b50;
 }
 
 @layer base {
@@ -119,7 +236,12 @@
   }
 
   ::selection {
-    background: rgb(91 61 245 / 0.22);
+    background: rgb(53 184 209 / 0.35);
+  }
+
+  h1,
+  h2 {
+    @apply font-display;
   }
 
   button:not(:disabled),
@@ -160,25 +282,13 @@
       -10px 0;
   }
 
-  /* Brand gradient: reserved for the logo, hero headline and accents, never body text */
-  .bg-brand {
-    background-image: var(--brand-gradient);
+  .bg-sky {
+    background-image: linear-gradient(var(--sky-top), var(--background) 75%);
   }
 
-  .text-brand {
-    background-image: var(--brand-gradient);
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-  }
-
-  /* Soft colour wash behind the landing hero */
-  .hero-glow {
-    background:
-      radial-gradient(40% 50% at 25% 30%, rgb(99 102 241 / 0.18), transparent 70%),
-      radial-gradient(35% 45% at 70% 25%, rgb(217 70 239 / 0.14), transparent 70%),
-      radial-gradient(35% 40% at 55% 70%, rgb(249 115 22 / 0.1), transparent 70%);
-    filter: blur(24px);
+  /* Waves that wash onto the sand instead of into the deep footer */
+  .shoreline {
+    --wave-front: var(--sand);
   }
 
   .tabular {
@@ -191,6 +301,14 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    /* Without this, looping animations would flicker instead of stopping */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Set by MotionToggle; spinners and progress keep running */
+[data-motion='paused'] :is(.ambient, .ambient *) {
+  animation-play-state: paused !important;
 }

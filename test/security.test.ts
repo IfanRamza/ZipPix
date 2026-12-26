@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { strictSanitizeFilename, validateFileSignature } from '../src/lib/security';
+import {
+  sanitizeBaseName,
+  strictSanitizeFilename,
+  validateFileSignature,
+} from '../src/lib/security';
 
 describe('strictSanitizeFilename', () => {
   test('prevents path traversal', () => {
@@ -21,6 +25,18 @@ describe('strictSanitizeFilename', () => {
     expect(strictSanitizeFilename('prn.png')).toBe('_prn.png');
   });
 
+  test('keeps letters of any language', () => {
+    expect(strictSanitizeFilename('写真.png')).toBe('写真.png');
+    expect(strictSanitizeFilename('Café (1).jpg')).toBe('Café (1).jpg');
+    expect(strictSanitizeFilename('🏖️'.repeat(60) + '.png').isWellFormed()).toBe(true);
+  });
+
+  test('replaces what file systems reject and drops direction overrides', () => {
+    expect(strictSanitizeFilename('a:b*c?.png')).toBe('a_b_c_.png');
+    expect(strictSanitizeFilename('x%2Fy.png')).toBe('x_y.png');
+    expect(strictSanitizeFilename('photo\u202egnp.png')).toBe('photognp.png');
+  });
+
   test('handles URL encoded attacks', () => {
     expect(strictSanitizeFilename('%2e%2e/secret.txt')).toBe('secret.bin');
   });
@@ -32,10 +48,44 @@ describe('strictSanitizeFilename', () => {
   });
 });
 
-// Note: validateFileSignature requires File/Blob which might have limited support in test environment
-// depending on polyfills, but we can verify it exists and is a function
+describe('sanitizeBaseName', () => {
+  test('keeps dots that are part of the name', () => {
+    expect(sanitizeBaseName('Screenshot 2026-12-26 at 10.30.15')).toBe(
+      'Screenshot 2026-12-26 at 10.30.15',
+    );
+  });
+
+  test('never returns an empty name', () => {
+    expect(sanitizeBaseName('')).toBe('untitled');
+    expect(sanitizeBaseName('  ')).toBe('untitled');
+  });
+});
+
 describe('validateFileSignature', () => {
-  test('exports function', () => {
-    expect(typeof validateFileSignature).toBe('function');
+  const signed = (...parts: (string | number[])[]) => {
+    const bytes = parts.flatMap((p) => (typeof p === 'string' ? [...Buffer.from(p)] : p));
+    return validateFileSignature(new File([new Uint8Array(bytes)], 'x'));
+  };
+
+  test.each([
+    ['JPEG', [[0xff, 0xd8, 0xff, 0xe0]]],
+    ['PNG', [[0x89], 'PNG', [13, 10, 26, 10]]],
+    ['GIF87a', ['GIF87a']],
+    ['GIF89a', ['GIF89a']],
+    ['WebP', ['RIFF', [1, 2, 3, 4], 'WEBP']],
+    ['AVIF', [[0, 0, 0, 32], 'ftypavif']],
+  ])('accepts %s', async (_, parts) => {
+    expect(await signed(...parts)).toBe(true);
+  });
+
+  test.each([
+    ['an executable', ['MZ', [0x90, 0, 3, 0, 0, 0]]],
+    ['SVG', ['<svg xmlns=']],
+    ['a RIFF file that is not WebP', ['RIFF', [1, 2, 3, 4], 'WAVE']],
+    ['an MP4', [[0, 0, 0, 32], 'ftypisom']],
+    ['a truncated PNG signature', [[0x89], 'PNG']],
+    ['an empty file', []],
+  ])('rejects %s', async (_, parts) => {
+    expect(await signed(...parts)).toBe(false);
   });
 });

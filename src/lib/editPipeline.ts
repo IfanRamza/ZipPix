@@ -18,10 +18,6 @@ export function hasGeometryEdits(edit: EditState): boolean {
   return !!edit.crop || edit.rotation !== 0 || edit.flipHorizontal || edit.flipVertical;
 }
 
-export function hasEdits(edit: EditState): boolean {
-  return hasGeometryEdits(edit) || hasColorAdjustments(edit) || edit.removeBackground;
-}
-
 /** CSS filter string for the colour adjustments (-100..100 → 0..2) */
 export function buildCssFilter(edit: EditState): string {
   if (!hasColorAdjustments(edit)) return 'none';

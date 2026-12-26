@@ -1,6 +1,6 @@
 import { Input } from '@/components/ui/input';
 import { getFileExtension } from '@/lib/formats';
-import { strictSanitizeFilename } from '@/lib/security';
+import { sanitizeBaseName } from '@/lib/security';
 import { defaultOutputBase } from '@/lib/utils';
 import type { SupportedFormat } from '@/types';
 import { useState } from 'react';
@@ -11,18 +11,13 @@ interface FilenameEditorProps {
   onChange: (filename: string) => void;
 }
 
-function baseName(name: string) {
-  const lastDot = name.lastIndexOf('.');
-  return lastDot > 0 ? name.slice(0, lastDot) : name;
-}
-
 /** Edits the base name; the extension always follows the output format */
 export function FilenameEditor({ originalFilename, format, onChange }: FilenameEditorProps) {
   const [base, setBase] = useState(() => defaultOutputBase(originalFilename));
   const ext = getFileExtension(format);
 
   const commit = () => {
-    const safe = baseName(strictSanitizeFilename(`${base}.${ext}`));
+    const safe = sanitizeBaseName(base);
     setBase(safe);
     onChange(safe);
   };

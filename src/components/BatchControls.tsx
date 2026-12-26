@@ -1,5 +1,6 @@
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { Button } from '@/components/ui/button';
+import { WaterFill } from '@/components/ui/water-fill';
 import { downloadFile } from '@/lib/image';
 import { calculateReduction, formatBytes } from '@/lib/utils';
 import { buildZip } from '@/lib/zip';
@@ -38,7 +39,7 @@ export function BatchControls({ onStart }: BatchControlsProps) {
   };
 
   return (
-    <div className='bg-card shadow-card space-y-5 rounded-3xl p-5'>
+    <div className='bg-card shadow-card relative isolate flex flex-col gap-5 overflow-hidden rounded-3xl p-5'>
       <div className='flex items-end justify-between gap-4'>
         <div>
           <p className='text-muted-foreground text-[12px] font-medium'>Processed</p>
@@ -117,6 +118,7 @@ export function BatchControls({ onStart }: BatchControlsProps) {
           </Button>
         )}
       </div>
+      <WaterFill level={progress} />
     </div>
   );
 }

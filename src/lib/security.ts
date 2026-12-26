@@ -1,91 +1,28 @@
 import { ftypBrand, isHeicBrand } from '@/lib/heic';
 
-/**
- * Security utilities for file validation and sanitization
- */
+const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
 
 /**
- * Magic bytes signatures for supported image formats
- */
-const SIGNATURES = {
-  jpeg: [0xff, 0xd8, 0xff],
-  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-  gif: [0x47, 0x49, 0x46, 0x38], // GIF8
-  webp: [
-    // RIFF....WEBP
-    // 0-3: RIFF (52 49 46 46)
-    // 8-11: WEBP (57 45 42 50)
-  ],
-};
-
-/**
- * Validate file signature (magic bytes) against expected format
- * This prevents file extension spoofing (e.g., malware.exe renamed to image.jpg)
+ * Check the first bytes against the formats we accept, so a renamed file
+ * (malware.exe → image.jpg) is turned away whatever it is called.
  */
 export async function validateFileSignature(file: File): Promise<boolean> {
-  const buffer = await file.slice(0, 12).arrayBuffer();
-  const bytes = new Uint8Array(buffer);
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const head = String.fromCharCode(...bytes);
+  if (head.startsWith('\xff\xd8\xff') || head.startsWith(PNG_SIGNATURE)) return true;
+  if (/^GIF8[79]a/.test(head) || /^RIFF.{4}WEBP/s.test(head)) return true;
 
-  // Check JPEG
-  if (
-    bytes[0] === SIGNATURES.jpeg[0] &&
-    bytes[1] === SIGNATURES.jpeg[1] &&
-    bytes[2] === SIGNATURES.jpeg[2]
-  ) {
-    return true;
-  }
-
-  // Check PNG
-  if (
-    bytes[0] === SIGNATURES.png[0] &&
-    bytes[1] === SIGNATURES.png[1] &&
-    bytes[2] === SIGNATURES.png[2] &&
-    bytes[3] === SIGNATURES.png[3] &&
-    bytes[4] === SIGNATURES.png[4] &&
-    bytes[5] === SIGNATURES.png[5] &&
-    bytes[6] === SIGNATURES.png[6] &&
-    bytes[7] === SIGNATURES.png[7]
-  ) {
-    return true;
-  }
-
-  // Check GIF (GIF87a or GIF89a)
-  if (
-    bytes[0] === SIGNATURES.gif[0] &&
-    bytes[1] === SIGNATURES.gif[1] &&
-    bytes[2] === SIGNATURES.gif[2] &&
-    bytes[3] === SIGNATURES.gif[3] &&
-    (bytes[4] === 0x37 || bytes[4] === 0x39) && // '7' or '9'
-    bytes[5] === 0x61 // 'a'
-  ) {
-    return true;
-  }
-
-  // Check WebP (RIFF....WEBP)
-  // RIFF: 52 49 46 46 (0-3)
-  // WEBP: 57 45 42 50 (8-11)
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return true;
-  }
-
-  // Check AVIF / HEIC (ISO BMFF container)
-  // 4-7: ftyp (66 74 79 70)
-  // 8-11: brand — 'avif', 'avis', the generic 'mif1'/'msf1', or a HEIC brand
+  // AVIF and HEIC share a container; the brand tells them from MP4 and friends
   const brand = ftypBrand(bytes);
-  if (brand && (['avif', 'avis', 'mif1', 'msf1'].includes(brand) || isHeicBrand(brand))) {
-    return true;
-  }
+  return !!brand && (['avif', 'avis', 'mif1', 'msf1'].includes(brand) || isHeicBrand(brand));
+}
 
-  return false;
+/**
+ * Sanitize a name that has no extension. Going through a real one keeps dots in
+ * the name ("Screenshot at 10.30.15") from being mistaken for an extension.
+ */
+export function sanitizeBaseName(base: string): string {
+  return strictSanitizeFilename(`${base.trim() || 'untitled'}.png`).slice(0, -'.png'.length);
 }
 
 /**
@@ -120,14 +57,17 @@ export function strictSanitizeFilename(filename: string): string {
   const ext = ALLOWED_EXTENSIONS.has(rawExt) ? rawExt : rawExt ? 'bin' : '';
   const base = lastDot > 0 ? name.slice(0, lastDot) : name;
 
-  // 7. Whitelist allowed characters for basename (alphanumeric, space, dash, underscore, dot)
+  // 7. Replace what file systems reject; letters of any language are fine
   const safeBase = base
-    .replace(/[^a-zA-Z0-9 \-_.]/g, '_')
+    .replace(/[<>:"/\\|?*]/g, '_')
+    // Direction overrides can make a name read as a different file type
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
   // 8. Limit length and ensure not empty
-  const finalBase = safeBase.slice(0, 50) || 'untitled';
+  // By character, so an emoji is never cut in half
+  const finalBase = [...safeBase].slice(0, 50).join('') || 'untitled';
 
   // 9. Prevent reserved filenames (Windows)
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(finalBase)) {

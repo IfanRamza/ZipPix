@@ -1,7 +1,7 @@
 import { createThumbnail } from '@/lib/image';
-import { sourceOf } from '@/lib/intake';
+import { sourceOf, verifyImageFiles } from '@/lib/intake';
 import { persistSettings } from '@/lib/persistedSettings';
-import { strictSanitizeFilename } from '@/lib/security';
+import { sanitizeBaseName } from '@/lib/security';
 import {
   type BatchItem,
   type BatchState,
@@ -21,6 +21,11 @@ interface BatchStore extends BatchState {
   resetSettings: () => void;
 
   addItems: (files: File[]) => { added: number; rejected: number };
+  /** Says which files were skipped and why. Clears itself after a while. */
+  notice: string | null;
+  setNotice: (notice: string | null) => void;
+  /** Check files and queue the good ones. Returns how many were added. */
+  addFiles: (files: File[]) => Promise<number>;
   removeItem: (id: string) => void;
   updateItemFilename: (id: string, filename: string) => void;
   clearAll: () => void;
@@ -30,6 +35,8 @@ interface BatchStore extends BatchState {
   stopProcessing: () => void;
   updateItem: (id: string, data: Partial<BatchItem>) => void;
 }
+
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function revokeItem(item: BatchItem) {
   if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
@@ -42,6 +49,29 @@ export const useBatchStore = create<BatchStore>()(
       isProcessing: false,
       isPaused: false,
       settings: { ...DEFAULT_SETTINGS },
+      notice: null,
+
+      setNotice: (notice) => {
+        clearTimeout(noticeTimer);
+        set({ notice });
+        if (notice) noticeTimer = setTimeout(() => set({ notice: null }), 8000);
+      },
+
+      addFiles: async (files) => {
+        // Stop once the batch is full so extra HEIC files aren't converted for nothing
+        const { verified, invalid, overLimit } = await verifyImageFiles(
+          files,
+          MAX_BATCH_SIZE - get().items.length,
+        );
+        const { added, rejected } = get().addItems(verified);
+        const skipped: string[] = [];
+        if (invalid > 0) skipped.push(`${invalid} unsupported or invalid`);
+        if (rejected + overLimit > 0) {
+          skipped.push(`${rejected + overLimit} over the ${MAX_BATCH_SIZE}-image limit`);
+        }
+        get().setNotice(skipped.length ? `Added ${added}. Skipped ${skipped.join(', ')}.` : null);
+        return added;
+      },
 
       updateSettings: (newSettings) => {
         set((state) => ({
@@ -65,8 +95,11 @@ export const useBatchStore = create<BatchStore>()(
         }));
       },
 
-      // DEFAULT_SETTINGS has no targetSize key, so clear it explicitly to leave target mode
-      resetSettings: () => get().updateSettings({ ...DEFAULT_SETTINGS, targetSize: undefined }),
+      resetSettings: () => {
+        get().updateSettings({}); // re-queues finished items
+        // Replace rather than merge: optional settings have no default to overwrite them
+        set({ settings: { ...DEFAULT_SETTINGS } });
+      },
 
       addItems: (files) => {
         const remaining = MAX_BATCH_SIZE - get().items.length;
@@ -79,7 +112,7 @@ export const useBatchStore = create<BatchStore>()(
           return {
             id: crypto.randomUUID(),
             file,
-            outputFilename: strictSanitizeFilename(baseName),
+            outputFilename: sanitizeBaseName(baseName),
             status: 'queued',
           };
         });

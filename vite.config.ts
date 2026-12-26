@@ -21,10 +21,15 @@ function dropUnusedOnnxWasm(): Plugin {
 }
 
 export default defineConfig({
+  // The CSP allows fonts from 'self' only, so small ones must not be inlined as data: URLs
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   // The compression worker lazy-loads the AVIF encoder, which needs code splitting
   worker: { format: 'es' },
   // jsquash resolves its .wasm via import.meta.url; pre-bundling would break that path
-  optimizeDeps: { exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng'] },
+  // and finding one mid-session makes the dev server reload the page. List every codec.
+  optimizeDeps: {
+    exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/oxipng', '@jsquash/webp'],
+  },
   plugins: [
     react(),
     dropUnusedOnnxWasm(),
@@ -37,8 +42,8 @@ export default defineConfig({
         short_name: 'ZipPix',
         description:
           'Privacy-first, client-side image compression. Compress images without uploading to any server.',
-        theme_color: '#5b3df5',
-        background_color: '#f6f6fa',
+        theme_color: '#0a6f93',
+        background_color: '#eaf7f9',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -71,6 +76,7 @@ export default defineConfig({
         // MozJPEG and OxiPNG (~650 KB of WASM) are precached so JPEG/PNG stay small offline
         globPatterns: [
           '**/*.{js,css,html,svg,webp,png}',
+          '**/fredoka-latin-wght*.woff2',
           '**/{mozjpeg_enc,squoosh_oxipng_bg}-*.wasm',
         ],
         // ONNX runtime (~800 KB), the AVIF encoder and the HEIC decoder (~3 MB) load on demand

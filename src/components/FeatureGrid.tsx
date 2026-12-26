@@ -1,52 +1,37 @@
+import { IsoIcon } from '@/components/illustrations/IsoIcon';
 import { cn } from '@/lib/utils';
-import { Layers, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import type { ComponentProps } from 'react';
 
-// Each feature owns one hue so the grid reads at a glance; white glyphs keep it simple
-const FEATURES = [
+const FEATURES: (Pick<ComponentProps<typeof IsoIcon>, 'name' | 'tone'> & {
+  title: string;
+  body: string;
+})[] = [
   {
-    icon: ShieldCheck,
-    tint: 'from-[#10b981] to-[#059669]',
+    name: 'shield',
+    tone: 'palm',
     title: 'Private',
     body: 'Runs on your device. Metadata is stripped.',
   },
-  {
-    icon: Zap,
-    tint: 'from-[#f59e0b] to-[#ea580c]',
-    title: 'Fast',
-    body: 'Off the main thread, in parallel.',
-  },
-  {
-    icon: Sparkles,
-    tint: 'from-[#d946ef] to-[#9333ea]',
-    title: 'AI cutout',
-    body: 'Remove backgrounds in one tap.',
-  },
-  {
-    icon: Layers,
-    tint: 'from-[#6366f1] to-[#2563eb]',
-    title: 'Batch',
-    body: 'Up to 20 images, one ZIP.',
-  },
+  { name: 'bolt', tone: 'sun', title: 'Fast', body: 'Off the main thread, in parallel.' },
+  { name: 'photos', title: 'Batch', body: 'Up to 20 images, one ZIP.' },
+  { name: 'drop', tone: 'sea', title: 'Watermark', body: 'Mark an ID before you share it.' },
+  { name: 'star', tone: 'coral', title: 'AI cutout', body: 'Remove backgrounds in one tap.' },
+  { name: 'ring', tone: 'coral', title: 'Offline', body: 'Install it and skip the network.' },
 ];
 
 export function FeatureGrid({ className }: { className?: string }) {
   return (
     <section
       aria-label='Features'
-      className={cn('grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4', className)}
+      className={cn('grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-3', className)}
     >
-      {FEATURES.map(({ icon: Icon, tint, title, body }) => (
-        <div key={title} className='bg-card shadow-card rounded-3xl p-5'>
-          <div
-            className={cn(
-              'mb-4 inline-flex size-10 items-center justify-center rounded-xl bg-linear-to-br text-white shadow-sm',
-              tint,
-            )}
-          >
-            <Icon className='size-5' />
+      {FEATURES.map(({ title, body, ...icon }) => (
+        <div key={title} className='group flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5'>
+          <IsoIcon {...icon} className='shrink-0 sm:size-24' />
+          <div>
+            <h2 className='font-display text-[20px] font-semibold'>{title}</h2>
+            <p className='text-muted-foreground mt-0.5 text-[15px] leading-snug'>{body}</p>
           </div>
-          <h2 className='text-[17px] font-semibold tracking-tight'>{title}</h2>
-          <p className='text-muted-foreground mt-1 text-[14px] leading-snug'>{body}</p>
         </div>
       ))}
     </section>

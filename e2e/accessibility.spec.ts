@@ -40,6 +40,77 @@ test.describe('Accessibility', () => {
     expect(accessibilityScanResults.violations).toEqual([]);
   });
 
+  test('batch, workspace and dark mode should be accessible', async ({ page }) => {
+    const violations = async () =>
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations;
+    // Entrance animations would be scanned half-transparent
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.getByText('Drop your image here')).toBeVisible();
+    expect(await violations()).toEqual([]);
+
+    await page.goto('/batch');
+    await expect(page.getByText('Drop up to 20 images')).toBeVisible();
+    expect(await violations()).toEqual([]);
+
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      expect(await violations()).toEqual([]);
+    }
+
+    await page.getByRole('button', { name: 'Edit' }).click();
+    for (const tool of ['Adjust', 'Crop', 'Watermark']) {
+      await page.getByRole('radio', { name: tool, exact: true }).click();
+      expect(await violations()).toEqual([]);
+    }
+  });
+
+  test('scenery animations can be paused and respect reduced motion', async ({ page }) => {
+    const running = () =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity,
+            ).length,
+      );
+    await page.goto('/');
+    await expect.poll(running).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Pause animations' }).click();
+    await expect.poll(running).toBe(0);
+    await page.getByRole('button', { name: 'Play animations' }).click();
+    await expect.poll(running).toBeGreaterThan(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(running).toBe(0);
+  });
+
+  test('the editor keeps keyboard focus and hands it back', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    const edit = page.getByRole('button', { name: 'Edit' });
+    await edit.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    // Focus may visit the browser's own controls (body), but never the page behind
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab');
+      expect(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          return !el || el === document.body || !!el.closest('dialog');
+        }),
+      ).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(edit).toBeFocused();
+  });
+
   test('verify keyboard navigation', async ({ page }) => {
     await page.goto('/');
     // Pages are lazy-loaded: wait for content before tabbing

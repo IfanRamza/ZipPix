@@ -1,38 +1,23 @@
-export interface ParsedMetadata {
-  camera?: {
-    make?: string;
-    model?: string;
-    lens?: string;
-    iso?: number;
-    aperture?: string;
-    shutterSpeed?: string;
-  };
-  location?: {
-    latitude?: number;
-    longitude?: number;
-    altitude?: number;
-  };
-  dateTime?: string;
-  software?: {
-    software?: string;
-    copyright?: string;
-    artist?: string;
-  };
-  dimensions?: {
-    width?: number;
-    height?: number;
-  };
-  raw?: Record<string, unknown>;
-}
+import { hasPrivateMetadata } from '@/lib/sourceReuse';
+import type { ParsedMetadata } from '@/types';
 
 /**
- * Parse EXIF/IPTC/XMP metadata from an image file
+ * Read the personal metadata in an image file. Null means the file was checked
+ * and holds none; 'unknown' means it may, but we can't list it (exifr can't read
+ * WebP, for example), so the UI must not call the file clean.
  */
-export async function parseMetadata(file: File): Promise<ParsedMetadata | null> {
+export async function parseMetadata(file: File): Promise<ParsedMetadata | 'unknown' | null> {
+  const buffer = await file.arrayBuffer();
+  const details = await readDetails(buffer);
+  if (details && hasDetails(details)) return details;
+  return hasPrivateMetadata(new Uint8Array(buffer), file.type) ? 'unknown' : null;
+}
+
+async function readDetails(buffer: ArrayBuffer): Promise<ParsedMetadata | null> {
   try {
     // Loaded on demand so the parser stays out of the initial bundle
     const { default: exifr } = await import('exifr');
-    const data = await exifr.parse(file, {
+    const data = await exifr.parse(buffer, {
       // Include all metadata segments
       tiff: true,
       exif: true,
@@ -52,10 +37,10 @@ export async function parseMetadata(file: File): Promise<ParsedMetadata | null> 
         lens: data.LensModel || data.Lens,
         iso: data.ISO,
         aperture: data.FNumber ? `f/${data.FNumber}` : undefined,
-        shutterSpeed: data.ExposureTime ? `1/${Math.round(1 / data.ExposureTime)}s` : undefined,
+        shutterSpeed: data.ExposureTime ? formatShutter(data.ExposureTime) : undefined,
       },
       location:
-        data.latitude || data.longitude
+        data.latitude !== undefined && data.longitude !== undefined
           ? {
               latitude: data.latitude,
               longitude: data.longitude,
@@ -68,18 +53,13 @@ export async function parseMetadata(file: File): Promise<ParsedMetadata | null> 
         copyright: data.Copyright,
         artist: data.Artist,
       },
-      dimensions: {
-        width: data.ImageWidth || data.ExifImageWidth,
-        height: data.ImageHeight || data.ExifImageHeight,
-      },
-      raw: data,
     };
 
     // Clean up empty objects
     if (!metadata.camera?.make && !metadata.camera?.model) {
       metadata.camera = undefined;
     }
-    if (!metadata.software?.software && !metadata.software?.copyright) {
+    if (!Object.values(metadata.software ?? {}).some(Boolean)) {
       metadata.software = undefined;
     }
 
@@ -90,16 +70,12 @@ export async function parseMetadata(file: File): Promise<ParsedMetadata | null> 
   }
 }
 
-/**
- * Check if metadata contains any significant data worth displaying
- */
-export function hasSignificantMetadata(metadata: ParsedMetadata | null): boolean {
-  if (!metadata) return false;
-  return !!(
-    metadata.camera?.make ||
-    metadata.camera?.model ||
-    metadata.location?.latitude ||
-    metadata.dateTime ||
-    metadata.software?.software
-  );
+/** 0.004 → "1/250s", 2.5 → "2.5s" */
+export function formatShutter(seconds: number): string {
+  return seconds < 1 ? `1/${Math.round(1 / seconds)}s` : `${Number(seconds.toFixed(1))}s`;
+}
+
+/** True when there is something worth listing to the user */
+function hasDetails({ camera, location, dateTime, software }: ParsedMetadata): boolean {
+  return !!(camera || location || dateTime || software);
 }

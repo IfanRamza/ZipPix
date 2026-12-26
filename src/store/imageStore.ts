@@ -1,4 +1,3 @@
-import { hasEdits } from '@/lib/editPipeline';
 import { formatFromMime } from '@/lib/formats';
 import { getImageDimensions } from '@/lib/image';
 import { sourceOf } from '@/lib/intake';
@@ -94,20 +93,6 @@ export const useImageStore = create<AppState>()(
         });
       },
 
-      reset: () => {
-        const { originalImage, compressed } = get();
-        if (originalImage) URL.revokeObjectURL(originalImage.previewUrl);
-        if (compressed) URL.revokeObjectURL(compressed.url);
-
-        set({
-          originalImage: null,
-          editState: DEFAULT_EDIT_STATE,
-          compressed: null,
-          settings: DEFAULT_SETTINGS,
-          status: IDLE_STATUS,
-        });
-      },
-
       setError: (error) => {
         set((state) => ({
           status: { ...state.status, error, isCompressing: false, isRemovingBackground: false },
@@ -128,8 +113,6 @@ export const useImageStore = create<AppState>()(
       },
 
       resetEdits: () => set({ editState: DEFAULT_EDIT_STATE }),
-
-      hasEdits: () => hasEdits(get().editState),
     }),
     // Scale and explicit sizes belong to one image, so only output choices are remembered
     persistSettings<AppState>('zippix:settings', [

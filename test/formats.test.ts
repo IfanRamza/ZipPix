@@ -37,6 +37,28 @@ describe('formats', () => {
 });
 
 describe('zip', () => {
+  test('a numbered copy never replaces a file already called that', () => {
+    expect(dedupeNames(['a.png', 'a.png', 'a (2).png', 'A.png'])).toEqual([
+      'a.png',
+      'a (2).png',
+      'a (2) (2).png',
+      'A (3).png',
+    ]);
+  });
+
+  test('keeps dots in names, so two screenshots stay apart', async () => {
+    const { unzipSync } = await import('fflate');
+    const blob = new Blob(['x'], { type: 'image/webp' });
+    const zip = await buildZip([
+      { name: 'Screenshot at 10.30.15', blob },
+      { name: 'Screenshot at 10.30.48', blob },
+    ]);
+    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer())))).toEqual([
+      'Screenshot at 10.30.15.webp',
+      'Screenshot at 10.30.48.webp',
+    ]);
+  });
+
   test('dedupeNames makes names unique (case-insensitive)', () => {
     expect(dedupeNames(['a.jpg', 'A.jpg', 'b.jpg', 'a.jpg'])).toEqual([
       'a.jpg',

@@ -4,34 +4,8 @@ import {
   cn,
   formatBytes,
   generateOutputFilename,
-  sanitizeFilename,
   validateFileType,
 } from '../src/lib/utils';
-
-describe('sanitizeFilename', () => {
-  test('removes dangerous characters', () => {
-    const result = sanitizeFilename('file<>:"/\\|?*.jpg');
-    expect(result).not.toContain('<');
-    expect(result).not.toContain('>');
-    expect(result.endsWith('.jpg')).toBe(true);
-  });
-
-  test('handles files with extension', () => {
-    const result = sanitizeFilename('my_file.jpg');
-    expect(result.endsWith('.jpg')).toBe(true);
-  });
-
-  test('limits length', () => {
-    const longName = 'a'.repeat(300) + '.jpg';
-    const result = sanitizeFilename(longName);
-    expect(result.length).toBeLessThanOrEqual(60); // 50 char base limit + .ext
-  });
-
-  test('handles empty string', () => {
-    const result = sanitizeFilename('');
-    expect(result).toBe('untitled');
-  });
-});
 
 describe('formatBytes', () => {
   test('formats zero bytes', () => {

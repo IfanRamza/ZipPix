@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../src/types';
 
 describe('imageStore', () => {
   beforeEach(() => {
-    useImageStore.getState().reset();
+    useImageStore.setState(useImageStore.getInitialState(), true);
   });
 
   test('initial state is correct', () => {
@@ -63,26 +63,6 @@ describe('imageStore', () => {
     expect(useImageStore.getState().status.isCompressing).toBe(false);
   });
 
-  test('reset restores initial state', () => {
-    const store = useImageStore.getState();
-    store.updateSettings({ quality: 10, format: 'png' });
-    store.updateEditState({ rotation: 90 });
-    store.reset();
-
-    const state = useImageStore.getState();
-    expect(state.settings.quality).toBe(85);
-    expect(state.settings.format).toBe('webp');
-    expect(state.editState.rotation).toBe(0);
-  });
-
-  test('hasEdits returns true when removeBackground is enabled', () => {
-    const store = useImageStore.getState();
-    expect(store.hasEdits()).toBe(false);
-
-    store.updateEditState({ removeBackground: true });
-    expect(useImageStore.getState().hasEdits()).toBe(true);
-  });
-
   test('resetEdits clears removeBackground', () => {
     const store = useImageStore.getState();
     store.updateEditState({ removeBackground: true });
@@ -90,7 +70,6 @@ describe('imageStore', () => {
 
     store.resetEdits();
     expect(useImageStore.getState().editState.removeBackground).toBe(false);
-    expect(useImageStore.getState().hasEdits()).toBe(false);
   });
 });
 
@@ -98,6 +77,13 @@ describe('batchStore', () => {
   beforeEach(() => {
     useBatchStore.getState().clearAll();
     useBatchStore.getState().resetSettings();
+  });
+
+  test('resetSettings also clears optional settings', () => {
+    const store = useBatchStore.getState();
+    store.updateSettings({ paletteColors: 16, targetSize: 2048 });
+    store.resetSettings();
+    expect(useBatchStore.getState().settings).toEqual(DEFAULT_SETTINGS);
   });
 
   test('changing settings re-queues finished items', () => {
@@ -121,6 +107,6 @@ describe('batchStore', () => {
   test('settings are independent from the single-image store', () => {
     useImageStore.getState().updateSettings({ width: 123, height: 45 });
     expect(useBatchStore.getState().settings.width).toBeUndefined();
-    useImageStore.getState().reset();
+    useImageStore.setState(useImageStore.getInitialState(), true);
   });
 });

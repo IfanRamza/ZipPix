@@ -1,6 +1,9 @@
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { LoadError } from '@/components/LoadError';
 import { PageLoading } from '@/components/LoadingSpinner';
+import { PageShell } from '@/components/PageShell';
 import { Suspense, lazy } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 
 // Lazy load page components
 const HomePage = lazy(() =>
@@ -25,15 +28,27 @@ const TermsOfService = lazy(() =>
 );
 
 const App = () => {
+  const { pathname } = useLocation();
+
   return (
-    <Suspense fallback={<PageLoading />}>
-      <Routes>
-        <Route path='/' element={<HomePage />} />
-        <Route path='/batch' element={<BatchPage />} />
-        <Route path='/privacy' element={<PrivacyPolicy />} />
-        <Route path='/terms' element={<TermsOfService />} />
-      </Routes>
-    </Suspense>
+    // Keyed by page: going back to one that works leaves the error behind
+    <ErrorBoundary
+      key={pathname}
+      fallback={
+        <PageShell>
+          <LoadError />
+        </PageShell>
+      }
+    >
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          <Route path='/' element={<HomePage />} />
+          <Route path='/batch' element={<BatchPage />} />
+          <Route path='/privacy' element={<PrivacyPolicy />} />
+          <Route path='/terms' element={<TermsOfService />} />
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 

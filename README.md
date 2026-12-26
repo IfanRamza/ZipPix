@@ -27,9 +27,10 @@ ZipPix is a modern, privacy-focused image compression and editing tool built wit
 
 - **✂️ Crop** - Freeform and aspect ratio presets (1:1, 16:9, 4:5, etc.)
 - **🔄 Rotate & Flip** - 90° rotation and horizontal/vertical flip
-- **🎨 Filters** - Brightness, contrast, and saturation adjustments
+- **🎨 Filters** - One-tap looks, plus brightness, contrast, and saturation adjustments
+- **💧 Watermark** - Mark a copy of an ID or photo with text, font, colour, size, rotation and opacity. Drag it into place or repeat it as a pattern. One tap fills in "Verification" and today's date.
 - **🧹 Background Removal** - Client-side AI-powered background removal using ONNX runtime (no server needed)
-- **↩️ Reset to Original** - Instantly revert all edits
+- **↩️ Undo & Redo** - Step back and forth, hold to see the original, or revert everything
 
 ### Batch Processing
 
@@ -74,8 +75,7 @@ ZipPix is a modern, privacy-focused image compression and editing tool built wit
 
 ### Prerequisites
 
-- Node.js 19+
-- Bun (recommended) or npm/pnpm
+- Bun 1.4.4+
 
 ### Installation
 
@@ -125,7 +125,9 @@ npx playwright test
 
 ```
 src/
-├── components/     # UI components (Navbar, ControlPanel, ImageEditor, etc.)
+├── components/     # Feature components (ControlPanel, Dropzone, ImageEditor, etc.)
+│   ├── ui/             # Reusable controls (Button, SliderRow, Switch, etc.)
+│   └── illustrations/  # Reusable isometric SVG artwork
 ├── hooks/          # Custom React hooks (useCompressionWorker, useBatchProcessor)
 ├── lib/            # Utilities (editPipeline, formats, image, zip, metadataParser, security, backgroundRemover)
 ├── pages/          # Route pages (HomePage, BatchPage, PrivacyPolicy, TermsOfService)
@@ -133,6 +135,8 @@ src/
 ├── workers/        # Web Workers for compression
 └── types/          # TypeScript type definitions
 ```
+
+The layers and the rules between them are described in [AGENTS.md](AGENTS.md).
 
 ## 🗺️ Roadmap
 

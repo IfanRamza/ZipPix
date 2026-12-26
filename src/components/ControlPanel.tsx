@@ -1,12 +1,13 @@
 import { Group, GroupRow } from '@/components/ui/group';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { Slider } from '@/components/ui/slider';
+import { SliderRow } from '@/components/ui/slider-row';
 import { Switch } from '@/components/ui/switch';
+import { ToggleChip } from '@/components/ui/toggle-chip';
+import { useDebouncedCommit } from '@/hooks/useDebouncedCommit';
 import { detectEncodeSupport, isLossless } from '@/lib/formats';
 import { MAX_PALETTE_COLORS, MIN_PALETTE_COLORS } from '@/lib/palette';
 import { MAX_TARGET_KB } from '@/lib/persistedSettings';
-import { cn } from '@/lib/utils';
 import type {
   AvifEffort,
   CompressedImageState,
@@ -14,7 +15,7 @@ import type {
   ImageDimensions,
   SupportedFormat,
 } from '@/types';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 interface ControlPanelProps {
   settings: CompressionSettings;
@@ -69,31 +70,6 @@ function useEncodeSupport() {
     detectEncodeSupport().then(setSupport, () => undefined);
   }, []);
   return support;
-}
-
-/** Local value that commits upstream after the user pauses */
-function useDebouncedCommit<T>(value: T, commit: (v: T) => void, delay = 150) {
-  const [local, setLocal] = useState(value);
-  const [prev, setPrev] = useState(value);
-  const commitRef = useRef(commit);
-  useEffect(() => {
-    commitRef.current = commit;
-  });
-  if (value !== prev) {
-    // Upstream changed (preset/reset): adopt it
-    setPrev(value);
-    setLocal(value);
-  }
-  useEffect(() => {
-    if (local === value) return;
-    const t = setTimeout(() => commitRef.current(local), delay);
-    return () => clearTimeout(t);
-  }, [local, value, delay]);
-  // Commit right away (e.g. on blur) so a click straight after typing sees the new value
-  const flush = () => {
-    if (local !== value) commitRef.current(local);
-  };
-  return [local, setLocal, flush] as const;
 }
 
 export function ControlPanel({
@@ -227,20 +203,13 @@ export function ControlPanel({
       >
         <div className='flex flex-wrap gap-2 p-3'>
           {PRESETS.map((preset) => (
-            <button
+            <ToggleChip
               key={preset.label}
-              type='button'
-              aria-pressed={activePreset === preset.label}
+              pressed={activePreset === preset.label}
               onClick={() => onSettingsChange({ ...preset.settings, targetSize: undefined })}
-              className={cn(
-                'focus-visible:ring-ring rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2',
-                activePreset === preset.label
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary hover:bg-foreground/10',
-              )}
             >
               {preset.label}
-            </button>
+            </ToggleChip>
           ))}
         </div>
       </Group>
@@ -298,17 +267,13 @@ export function ControlPanel({
               />
             </GroupRow>
             {colors !== undefined && (
-              <div className='flex items-center gap-4 px-4 py-3'>
-                <Slider
-                  aria-label='Colours'
-                  value={[colors]}
-                  onValueChange={([v]) => setColors(v)}
-                  min={MIN_PALETTE_COLORS}
-                  max={MAX_PALETTE_COLORS}
-                  step={1}
-                />
-                <span className='tabular w-10 text-right text-[15px] font-medium'>{colors}</span>
-              </div>
+              <SliderRow
+                label='Colours'
+                value={colors}
+                onChange={setColors}
+                min={MIN_PALETTE_COLORS}
+                max={MAX_PALETTE_COLORS}
+              />
             )}
           </>
         ) : lossless ? null : targetMode ? (
@@ -327,17 +292,7 @@ export function ControlPanel({
             <span className='text-muted-foreground text-[15px]'>KB</span>
           </label>
         ) : (
-          <div className='flex items-center gap-4 px-4 py-3'>
-            <Slider
-              aria-label='Quality'
-              value={[quality]}
-              onValueChange={([v]) => setQuality(v)}
-              min={1}
-              max={100}
-              step={1}
-            />
-            <span className='tabular w-10 text-right text-[15px] font-medium'>{quality}</span>
-          </div>
+          <SliderRow label='Quality' value={quality} onChange={setQuality} min={1} max={100} />
         )}
       </Group>
 

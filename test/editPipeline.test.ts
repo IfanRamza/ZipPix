@@ -4,7 +4,6 @@ import {
   getEditedSize,
   getOutputSize,
   halvingSteps,
-  hasEdits,
   hasGeometryEdits,
 } from '../src/lib/editPipeline';
 import { DEFAULT_EDIT_STATE, DEFAULT_SETTINGS } from '../src/types';
@@ -86,9 +85,7 @@ describe('edit helpers', () => {
     ).toBe('brightness(1.5) contrast(0.5) saturate(2)');
   });
 
-  test('hasEdits / hasGeometryEdits', () => {
-    expect(hasEdits(DEFAULT_EDIT_STATE)).toBe(false);
-    expect(hasEdits({ ...DEFAULT_EDIT_STATE, saturation: 5 })).toBe(true);
+  test('hasGeometryEdits ignores colour', () => {
     expect(hasGeometryEdits({ ...DEFAULT_EDIT_STATE, saturation: 5 })).toBe(false);
     expect(hasGeometryEdits({ ...DEFAULT_EDIT_STATE, flipVertical: true })).toBe(true);
   });

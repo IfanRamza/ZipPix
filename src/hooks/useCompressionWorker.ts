@@ -3,6 +3,7 @@ import { useImageStore } from '@/store/imageStore';
 import type { CompressionSettings, EditState, ImageFileState } from '@/types';
 import {
   createCompressionWorker,
+  WORKER_FAILED,
   type CompressionRequest,
   type CompressionResponse,
 } from '@/workers';
@@ -23,27 +24,25 @@ export function useCompressionWorker() {
   const latestIdRef = useRef(0);
   const pendingRef = useRef<CompressionRequest | null>(null);
 
-  const dispatch = useCallback((request: CompressionRequest) => {
-    if (busyRef.current) {
-      pendingRef.current = request;
-      return;
-    }
-    busyRef.current = true;
-    workerRef.current?.postMessage(request);
-  }, []);
+  // Reached through a ref because a finished request dispatches the next one
+  const dispatchRef = useRef<(request: CompressionRequest) => void>(() => undefined);
 
-  useEffect(() => {
+  const createWorker = useCallback(() => {
     const worker = createCompressionWorker();
-    workerRef.current = worker;
     const { setCompressedImage, setError } = useImageStore.getState();
 
-    worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
+    /** Start the request that was waiting, if any */
+    const next = () => {
       busyRef.current = false;
-      const response = event.data;
-
-      const next = pendingRef.current;
+      const pending = pendingRef.current;
       pendingRef.current = null;
-      if (next) dispatch(next);
+      if (pending) dispatchRef.current(pending);
+      return !!pending;
+    };
+
+    worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
+      const response = event.data;
+      next();
 
       if (Number(response.id) !== latestIdRef.current) return; // stale
       if (response.type === 'SUCCESS') {
@@ -58,13 +57,32 @@ export function useCompressionWorker() {
       }
     };
 
-    worker.onerror = (error) => {
-      busyRef.current = false;
-      setError(`Worker error: ${error.message}`);
-    };
-
-    return () => {
+    // A worker that failed never answers again, so the next request gets a new one
+    worker.onerror = () => {
       worker.terminate();
+      workerRef.current = null;
+      if (!next()) setError(WORKER_FAILED);
+    };
+    return worker;
+  }, []);
+
+  const dispatch = useCallback(
+    (request: CompressionRequest) => {
+      if (busyRef.current) {
+        pendingRef.current = request;
+        return;
+      }
+      busyRef.current = true;
+      workerRef.current ??= createWorker();
+      workerRef.current.postMessage(request);
+    },
+    [createWorker],
+  );
+
+  useEffect(() => {
+    dispatchRef.current = dispatch;
+    return () => {
+      workerRef.current?.terminate();
       workerRef.current = null;
       busyRef.current = false;
       pendingRef.current = null;

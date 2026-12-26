@@ -17,7 +17,8 @@ function loadModule(): Promise<ImglyModule> {
 
 /**
  * Warm up the background removal model (~40MB, cached by the browser).
- * Call this on a strong intent signal (e.g. opening the editor), not on every upload.
+ * Call this only once the user has asked for it: the privacy policy promises that
+ * the CDN is not contacted before that.
  *
  * Safe to call multiple times — only the first call triggers a download.
  * Errors are swallowed since this is purely opportunistic.

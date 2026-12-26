@@ -9,6 +9,7 @@ import { getMimeType, isLossless } from '@/lib/formats';
 import { reducePalette } from '@/lib/palette';
 import { shouldReuseSource } from '@/lib/sourceReuse';
 import { encodeToTarget } from '@/lib/targetSize';
+import { drawWatermark } from '@/lib/watermark';
 import type { AvifEffort, TargetSizeResult } from '@/types';
 import type { CompressionRequest, CompressionResponse } from './protocol';
 
@@ -149,6 +150,8 @@ async function processImage({ source, cacheKey, settings, editState }: Compressi
       background: settings.format === 'jpeg' ? '#ffffff' : undefined,
     });
 
+    const watermarked = !!drawWatermark(ctx, out, editState?.watermark);
+
     // Read the pixels once, however many encodes target-size mode needs
     let imageData: ImageData | null = null;
     const paletteColors = settings.format === 'png' ? settings.paletteColors : undefined;
@@ -175,6 +178,7 @@ async function processImage({ source, cacheKey, settings, editState }: Compressi
     // Background removal is already baked into `source`, so only these steps change pixels
     const pixelsUnchanged =
       !paletteColors &&
+      !watermarked &&
       !(editState && (hasGeometryEdits(editState) || hasColorAdjustments(editState))) &&
       out.width === bitmap.width &&
       out.height === bitmap.height;

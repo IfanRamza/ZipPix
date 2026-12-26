@@ -1,5 +1,5 @@
 import { formatFromMime, getFileExtension } from '@/lib/formats';
-import { strictSanitizeFilename } from '@/lib/security';
+import { sanitizeBaseName } from '@/lib/security';
 
 export interface ZipEntry {
   name: string; // base name, no extension
@@ -8,14 +8,15 @@ export interface ZipEntry {
 
 /** Make names unique: "photo.jpg", "photo.jpg" → "photo.jpg", "photo (2).jpg" */
 export function dedupeNames(names: string[]): string[] {
-  const seen = new Map<string, number>();
+  const used = new Set<string>();
   return names.map((name) => {
-    const key = name.toLowerCase();
-    const count = (seen.get(key) ?? 0) + 1;
-    seen.set(key, count);
-    if (count === 1) return name;
     const dot = name.lastIndexOf('.');
-    return dot > 0 ? `${name.slice(0, dot)} (${count})${name.slice(dot)}` : `${name} (${count})`;
+    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let unique = name;
+    // A numbered name may itself be taken by a file that was called that already
+    for (let n = 2; used.has(unique.toLowerCase()); n++) unique = `${base} (${n})${ext}`;
+    used.add(unique.toLowerCase());
+    return unique;
   });
 }
 
@@ -30,7 +31,7 @@ export async function buildZip(entries: ZipEntry[]): Promise<Blob> {
     const format = formatFromMime(e.blob.type);
     const ext = format ? getFileExtension(format) : 'bin';
     return {
-      base: strictSanitizeFilename(e.name).replace(/\.[^.]+$/, '') || 'image',
+      base: sanitizeBaseName(e.name),
       ext,
       blob: e.blob,
     };

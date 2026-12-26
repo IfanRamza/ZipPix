@@ -1,5 +1,3 @@
-import type { ParsedMetadata } from '@/lib/metadataParser';
-
 export type SupportedFormat = 'jpeg' | 'png' | 'webp' | 'avif';
 
 export interface CompressionSettings {
@@ -54,6 +52,31 @@ export interface EditState {
   contrast: number; // -100 to 100
   saturation: number; // -100 to 100
   removeBackground: boolean;
+  /** Text stamped on last, after every other edit */
+  watermark?: Watermark;
+}
+
+type Vertical = 'top' | 'center' | 'bottom';
+
+export type WatermarkAnchor =
+  'center' | Exclude<`${Vertical}-${'left' | 'center' | 'right'}`, 'center-center'>;
+
+export interface Watermark {
+  /** May span several lines */
+  text: string;
+  font: 'sans' | 'serif' | 'mono';
+  /** A named spot, or the centre of the text as a fraction (0-1) of the image */
+  position: WatermarkAnchor | { x: number; y: number };
+  /** Fill the whole image with copies; position is ignored */
+  repeat: boolean;
+  /** Text height in percent of the image's shorter side */
+  size: number;
+  /** #rrggbb */
+  color: string;
+  /** Degrees, clockwise */
+  rotation: number;
+  /** Percent */
+  opacity: number;
 }
 
 export const DEFAULT_EDIT_STATE: EditState = {
@@ -65,7 +88,30 @@ export const DEFAULT_EDIT_STATE: EditState = {
   contrast: 0,
   saturation: 0,
   removeBackground: false,
+  watermark: undefined,
 };
+
+export interface ParsedMetadata {
+  camera?: {
+    make?: string;
+    model?: string;
+    lens?: string;
+    iso?: number;
+    aperture?: string;
+    shutterSpeed?: string;
+  };
+  location?: {
+    latitude?: number;
+    longitude?: number;
+    altitude?: number;
+  };
+  dateTime?: string;
+  software?: {
+    software?: string;
+    copyright?: string;
+    artist?: string;
+  };
+}
 
 export interface ImageFileState {
   /** Stable id used as a cache key for decoded bitmaps and background removal */
@@ -74,7 +120,8 @@ export interface ImageFileState {
   previewUrl: string;
   size: number;
   dimensions: ImageDimensions;
-  metadata?: ParsedMetadata;
+  /** 'unknown' when the file may hold metadata that can't be listed */
+  metadata?: ParsedMetadata | 'unknown';
 }
 
 export interface CompressedImageState {
@@ -128,7 +175,6 @@ export interface AppState {
     target?: TargetSizeResult,
     reusedSource?: boolean,
   ) => void;
-  reset: () => void;
   setError: (error: string | undefined) => void;
   setProcessing: (isProcessing: boolean) => void;
   setRemovingBackground: (isRemoving: boolean) => void;
@@ -136,7 +182,6 @@ export interface AppState {
   // Edit actions
   updateEditState: (edits: Partial<EditState>) => void;
   resetEdits: () => void;
-  hasEdits: () => boolean;
 }
 
 // Batch processing types

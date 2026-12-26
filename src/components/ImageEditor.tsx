@@ -1,23 +1,29 @@
+import { CropCanvas, CropPanel } from '@/components/CropTool';
+import { EditorActions } from '@/components/EditorActions';
+import { FilterPresets } from '@/components/FilterPresets';
+import { Waves } from '@/components/illustrations/Waves';
 import { Button } from '@/components/ui/button';
 import { Group, GroupRow } from '@/components/ui/group';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
+import { WatermarkControls } from '@/components/WatermarkControls';
+import { WatermarkPreview } from '@/components/WatermarkPreview';
+import { useCropSelection } from '@/hooks/useCropSelection';
+import { useHistory } from '@/hooks/useHistory';
 import { preloadBackgroundRemovalModel } from '@/lib/backgroundRemover';
 import { buildCssFilter, hasGeometryEdits } from '@/lib/editPipeline';
 import { renderPreview } from '@/lib/image';
 import { cn } from '@/lib/utils';
 import { useImageStore } from '@/store/imageStore';
-import { DEFAULT_EDIT_STATE, type EditState } from '@/types';
+import { DEFAULT_EDIT_STATE, type EditState, type ImageDimensions } from '@/types';
 import {
   RotateCcw,
   RotateCw,
   TrianglesCenterlineDashedHorizontal,
   TrianglesCenterlineDashedVertical,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import ReactCrop, { centerCrop, makeAspectCrop, type Crop as CropType } from 'react-image-crop';
-import 'react-image-crop/dist/ReactCrop.css';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 interface ImageEditorProps {
   file: File;
@@ -25,16 +31,7 @@ interface ImageEditorProps {
   onClose: () => void;
 }
 
-type Tool = 'adjust' | 'crop';
-
-const ASPECT_PRESETS: { label: string; value?: number }[] = [
-  { label: 'Free' },
-  { label: 'Square', value: 1 },
-  { label: '16:9', value: 16 / 9 },
-  { label: '4:3', value: 4 / 3 },
-  { label: '4:5', value: 4 / 5 },
-  { label: '9:16', value: 9 / 16 },
-];
+type Tool = 'adjust' | 'crop' | 'watermark';
 
 const ADJUSTMENTS = [
   { key: 'brightness', label: 'Brightness' },
@@ -91,117 +88,100 @@ export default function ImageEditor({ file, imageUrl, onClose }: ImageEditorProp
   const storedEdit = useImageStore((s) => s.editState);
   const updateEditState = useImageStore((s) => s.updateEditState);
 
-  const [edit, setEdit] = useState<EditState>(storedEdit);
+  const { value: edit, update, undo, redo, canUndo, canRedo } = useHistory<EditState>(storedEdit);
+  const [comparing, setComparing] = useState(false);
   const [tool, setTool] = useState<Tool>('adjust');
-  const [crop, setCrop] = useState<CropType>();
-  const [completedCrop, setCompletedCrop] = useState<CropType>();
-  const [aspect, setAspect] = useState<number | undefined>();
-  const cropImgRef = useRef<HTMLImageElement>(null);
+  const cropTool = useCropSelection();
+  const [previewSize, setPreviewSize] = useState<ImageDimensions>();
 
   const previewUrl = useGeometryPreview(file, imageUrl, edit);
   const cssFilter = buildCssFilter(edit);
 
-  // Opening the editor is a strong intent signal: warm up the AI model now
-  useEffect(() => preloadBackgroundRemovalModel(), []);
+  // A native modal keeps focus inside, makes the page behind inert, and gives focus back
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
 
-  // Escape closes, like a native sheet
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, []);
 
-  const patch = (p: Partial<EditState>) => setEdit((prev) => ({ ...prev, ...p }));
+  // The crop selection isn't part of the history until it is applied
+  const historyEnabled = tool !== 'crop';
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (!historyEnabled || !(e.ctrlKey || e.metaKey) || (key !== 'z' && key !== 'y')) return;
+      // Text fields have their own undo
+      if (e.target instanceof Element && e.target.closest('input, textarea')) return;
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) redo();
+      else undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo, historyEnabled]);
+
+  const patch = (p: Partial<EditState>) =>
+    update((prev) => ({ ...prev, ...p }), Object.keys(p).join());
 
   const rotate = (dir: 1 | -1) =>
-    setEdit((prev) => ({
-      ...prev,
-      rotation: ((((prev.rotation + dir * 90) % 360) + 360) % 360) as EditState['rotation'],
-    }));
-
-  const enterCrop = () => {
-    setTool('crop');
-    setCrop({ unit: '%', x: 5, y: 5, width: 90, height: 90 });
-    setAspect(undefined);
-  };
-
-  /** Current crop selection in source-image pixels */
-  const selectedCrop = (): EditState['crop'] => {
-    const img = cropImgRef.current;
-    if (!completedCrop || !img || completedCrop.width <= 0 || completedCrop.height <= 0) {
-      return undefined;
-    }
-    const sx = img.naturalWidth / img.width;
-    const sy = img.naturalHeight / img.height;
-    return {
-      x: Math.round(completedCrop.x * sx),
-      y: Math.round(completedCrop.y * sy),
-      width: Math.max(1, Math.round(completedCrop.width * sx)),
-      height: Math.max(1, Math.round(completedCrop.height * sy)),
-    };
-  };
+    patch({
+      rotation: ((((edit.rotation + dir * 90) % 360) + 360) % 360) as EditState['rotation'],
+    });
 
   const commitCrop = () => {
-    const next = selectedCrop();
-    if (next) patch({ crop: next });
+    const crop = cropTool.result();
+    if (crop) patch({ crop });
     setTool('adjust');
   };
 
-  const changeAspect = (label: string) => {
-    const preset = ASPECT_PRESETS.find((p) => p.label === label);
-    setAspect(preset?.value);
-    const img = cropImgRef.current;
-    if (img && preset?.value) {
-      const next = centerCrop(
-        makeAspectCrop({ unit: '%', width: 90 }, preset.value, img.width, img.height),
-        img.width,
-        img.height,
-      );
-      setCrop(next);
-      setCompletedCrop({
-        unit: 'px',
-        x: (next.x / 100) * img.width,
-        y: (next.y / 100) * img.height,
-        width: (next.width / 100) * img.width,
-        height: (next.height / 100) * img.height,
-      });
-    }
+  const changeTool = (next: Tool) => {
+    if (tool === 'crop') commitCrop();
+    setTool(next);
   };
 
   const done = () => {
-    const finalCrop = tool === 'crop' ? (selectedCrop() ?? edit.crop) : edit.crop;
-    updateEditState({ ...edit, crop: finalCrop });
+    const finalCrop = (tool === 'crop' && cropTool.result()) || edit.crop;
+    // Styling without any text is not an edit
+    const watermark = edit.watermark?.text.trim() ? edit.watermark : undefined;
+    updateEditState({ ...edit, crop: finalCrop, watermark });
     onClose();
   };
 
-  const aspectLabel = ASPECT_PRESETS.find((p) => p.value === aspect)?.label ?? 'Free';
-
   return (
-    <div
-      role='dialog'
-      aria-modal='true'
+    <dialog
+      ref={dialogRef}
       aria-label='Edit image'
-      className='motion-safe:animate-in motion-safe:fade-in editor-theme text-foreground fixed inset-0 z-50 flex flex-col bg-black duration-200'
+      onCancel={(e) => {
+        // Escape: let React unmount the editor instead of only hiding it
+        e.preventDefault();
+        onClose();
+      }}
+      className='motion-safe:animate-in motion-safe:fade-in editor-theme text-foreground bg-background fixed inset-0 m-0 flex size-full max-h-none max-w-none flex-col duration-200'
     >
       {/* Top bar */}
-      <div className='flex h-13 shrink-0 items-center justify-between px-3 sm:px-5'>
+      <div className='flex shrink-0 flex-wrap items-center justify-between gap-y-2 px-3 py-2 sm:px-5'>
         <Button variant='ghost' onClick={onClose}>
           Cancel
         </Button>
         <SegmentedControl<Tool>
           label='Editing tool'
           value={tool}
-          onChange={(t) => (t === 'crop' ? enterCrop() : commitCrop())}
+          onChange={changeTool}
           options={[
             { value: 'adjust', label: 'Adjust' },
             { value: 'crop', label: 'Crop' },
+            { value: 'watermark', label: 'Watermark' },
           ]}
-          className='w-48 bg-white/12 [&_[aria-checked=true]]:bg-[#636366] [&_[aria-checked=true]]:text-white [&_button]:text-white/80'
+          className='order-last w-full sm:order-none sm:w-72'
         />
         <Button onClick={done} className='font-semibold'>
           Done
@@ -210,167 +190,170 @@ export default function ImageEditor({ file, imageUrl, onClose }: ImageEditorProp
 
       <div className='flex min-h-0 flex-1 flex-col md:flex-row'>
         {/* Canvas */}
-        <div className='flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 md:p-8'>
+        <div className='flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden bg-(--photo-surround) p-4 md:p-8'>
           {tool === 'crop' ? (
-            <ReactCrop
-              crop={crop}
-              onChange={(_, percent) => setCrop(percent)}
-              onComplete={(px) => setCompletedCrop(px)}
-              aspect={aspect}
-              keepSelection
-              className='max-h-full'
-            >
-              <img
-                ref={cropImgRef}
-                src={imageUrl}
-                alt='Crop area'
-                className='block max-h-[calc(100dvh-20rem)] max-w-full object-contain md:max-h-[calc(100dvh-8rem)]'
-                onLoad={(e) => {
-                  const img = e.currentTarget;
-                  setCompletedCrop({
-                    unit: 'px',
-                    x: img.width * 0.05,
-                    y: img.height * 0.05,
-                    width: img.width * 0.9,
-                    height: img.height * 0.9,
-                  });
-                }}
-              />
-            </ReactCrop>
+            <CropCanvas tool={cropTool} imageUrl={imageUrl} crop={edit.crop} />
           ) : (
-            <img
-              src={previewUrl}
-              alt='Edited preview'
-              style={{ filter: cssFilter === 'none' ? undefined : cssFilter }}
-              className='max-h-full max-w-full rounded-lg object-contain shadow-2xl'
-            />
+            <>
+              <div className='grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center'>
+                <img
+                  src={previewUrl}
+                  alt='Edited preview'
+                  style={{ filter: cssFilter === 'none' ? undefined : cssFilter }}
+                  className={cn(
+                    'max-h-full max-w-full object-contain [grid-area:1/1]',
+                    comparing && 'invisible',
+                  )}
+                  onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+                    setPreviewSize({ width, height })
+                  }
+                />
+                {comparing ? (
+                  <img
+                    src={imageUrl}
+                    alt='Original'
+                    className='max-h-full max-w-full object-contain [grid-area:1/1]'
+                  />
+                ) : (
+                  previewSize && (
+                    <WatermarkPreview
+                      size={previewSize}
+                      watermark={edit.watermark}
+                      onMove={
+                        tool === 'watermark'
+                          ? (position) =>
+                              edit.watermark &&
+                              patch({ watermark: { ...edit.watermark, position } })
+                          : undefined
+                      }
+                    />
+                  )
+                )}
+              </div>
+              <EditorActions
+                canUndo={canUndo}
+                canRedo={canRedo}
+                onUndo={undo}
+                onRedo={redo}
+                comparing={comparing}
+                onCompare={setComparing}
+              />
+            </>
           )}
         </div>
 
         {/* Inspector */}
-        <aside className='border-hairline max-h-[42dvh] shrink-0 overflow-y-auto border-t p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l md:p-5'>
-          {tool === 'crop' ? (
-            <div className='space-y-5'>
-              <Group title='Aspect ratio'>
-                <div className='grid grid-cols-3 gap-2 p-3'>
-                  {ASPECT_PRESETS.map((p) => (
-                    <button
-                      key={p.label}
-                      type='button'
-                      aria-pressed={aspectLabel === p.label}
-                      onClick={() => changeAspect(p.label)}
-                      className={cn(
-                        'rounded-full py-1.5 text-[13px] font-medium transition-colors',
-                        aspectLabel === p.label
-                          ? 'bg-primary text-white'
-                          : 'bg-white/10 hover:bg-white/15',
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </Group>
-              <div className='flex gap-2'>
-                <Button variant='secondary' className='flex-1' onClick={() => setTool('adjust')}>
-                  Cancel crop
-                </Button>
-                <Button className='flex-1' onClick={commitCrop}>
-                  Apply crop
-                </Button>
-              </div>
-              {edit.crop && (
-                <button
-                  type='button'
-                  onClick={() => {
+        <aside className='relative isolate flex max-h-[42dvh] shrink-0 flex-col md:max-h-none md:w-80'>
+          {/* Stays at the bottom of the panel while the controls scroll over it */}
+          <Waves className='absolute inset-x-0 bottom-0 -z-10' />
+          <div className='min-h-0 flex-1 overflow-y-auto p-4 md:p-5'>
+            {tool === 'crop' ? (
+              <CropPanel
+                tool={cropTool}
+                onApply={commitCrop}
+                onCancel={() => setTool('adjust')}
+                onRemove={
+                  edit.crop &&
+                  (() => {
                     patch({ crop: undefined });
                     setTool('adjust');
-                  }}
-                  className='text-link w-full text-center text-[13px] hover:underline'
-                >
-                  Remove existing crop
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className='space-y-5'>
-              <Group title='Transform'>
-                <div className='grid grid-cols-4 gap-2 p-3'>
-                  <ToolButton label='Rotate left' onClick={() => rotate(-1)}>
-                    <RotateCcw />
-                  </ToolButton>
-                  <ToolButton label='Rotate right' onClick={() => rotate(1)}>
-                    <RotateCw />
-                  </ToolButton>
-                  <ToolButton
-                    label='Flip horizontal'
-                    active={edit.flipHorizontal}
-                    onClick={() => patch({ flipHorizontal: !edit.flipHorizontal })}
-                  >
-                    <TrianglesCenterlineDashedVertical />
-                  </ToolButton>
-                  <ToolButton
-                    label='Flip vertical'
-                    active={edit.flipVertical}
-                    onClick={() => patch({ flipVertical: !edit.flipVertical })}
-                  >
-                    <TrianglesCenterlineDashedHorizontal />
-                  </ToolButton>
-                </div>
-              </Group>
-
-              <Group title='Light & Color'>
-                {ADJUSTMENTS.map(({ key, label }) => (
-                  <div key={key} className='space-y-1 px-4 py-3'>
-                    <div className='flex justify-between text-[13px]'>
-                      <span>{label}</span>
-                      <button
-                        type='button'
-                        onClick={() => patch({ [key]: 0 })}
-                        className={cn('tabular text-white/60', edit[key] !== 0 && 'text-primary')}
-                        aria-label={`Reset ${label.toLowerCase()}`}
-                      >
-                        {edit[key] > 0 ? '+' : ''}
-                        {edit[key]}
-                      </button>
-                    </div>
-                    <Slider
-                      aria-label={label}
-                      value={[edit[key]]}
-                      onValueChange={([v]) => patch({ [key]: v })}
-                      min={-100}
-                      max={100}
-                      step={1}
-                    />
+                  })
+                }
+              />
+            ) : tool === 'watermark' ? (
+              <WatermarkControls
+                value={edit.watermark}
+                onChange={(watermark) => patch({ watermark })}
+              />
+            ) : (
+              <div className='space-y-5'>
+                <Group title='Transform'>
+                  <div className='grid grid-cols-4 gap-2 p-3'>
+                    <ToolButton label='Rotate left' onClick={() => rotate(-1)}>
+                      <RotateCcw />
+                    </ToolButton>
+                    <ToolButton label='Rotate right' onClick={() => rotate(1)}>
+                      <RotateCw />
+                    </ToolButton>
+                    <ToolButton
+                      label='Flip horizontal'
+                      active={edit.flipHorizontal}
+                      onClick={() => patch({ flipHorizontal: !edit.flipHorizontal })}
+                    >
+                      <TrianglesCenterlineDashedVertical />
+                    </ToolButton>
+                    <ToolButton
+                      label='Flip vertical'
+                      active={edit.flipVertical}
+                      onClick={() => patch({ flipVertical: !edit.flipVertical })}
+                    >
+                      <TrianglesCenterlineDashedHorizontal />
+                    </ToolButton>
                   </div>
-                ))}
-              </Group>
+                </Group>
 
-              <Group
-                title='Background'
-                footer='Runs an AI model on your device. The first use downloads it (~40 MB).'
-              >
-                <GroupRow label='Remove background' htmlFor='remove-bg'>
-                  <Switch
-                    id='remove-bg'
-                    checked={edit.removeBackground}
-                    onCheckedChange={(checked) => patch({ removeBackground: checked })}
-                  />
-                </GroupRow>
-              </Group>
+                <FilterPresets file={file} edit={edit} onChange={patch} />
 
-              <button
-                type='button'
-                onClick={() => setEdit(DEFAULT_EDIT_STATE)}
-                className='w-full text-center text-[15px] text-[#ff453a] hover:underline'
-              >
-                Revert to original
-              </button>
-            </div>
-          )}
+                <Group title='Light & Color'>
+                  {ADJUSTMENTS.map(({ key, label }) => (
+                    <div key={key} className='space-y-1 px-4 py-3'>
+                      <div className='flex justify-between text-[13px]'>
+                        <span>{label}</span>
+                        <button
+                          type='button'
+                          onClick={() => patch({ [key]: 0 })}
+                          className={cn(
+                            'tabular text-muted-foreground',
+                            edit[key] !== 0 && 'text-link',
+                          )}
+                          aria-label={`Reset ${label.toLowerCase()}`}
+                        >
+                          {edit[key] > 0 ? '+' : ''}
+                          {edit[key]}
+                        </button>
+                      </div>
+                      <Slider
+                        aria-label={label}
+                        value={[edit[key]]}
+                        onValueChange={([v]) => patch({ [key]: v })}
+                        min={-100}
+                        max={100}
+                        step={1}
+                      />
+                    </div>
+                  ))}
+                </Group>
+
+                <Group
+                  title='Background'
+                  footer='Runs an AI model on your device. The first use downloads it (~40 MB).'
+                >
+                  <GroupRow label='Remove background' htmlFor='remove-bg'>
+                    <Switch
+                      id='remove-bg'
+                      checked={edit.removeBackground}
+                      onCheckedChange={(checked) => {
+                        // Start the download while the user finishes editing
+                        if (checked) preloadBackgroundRemovalModel();
+                        patch({ removeBackground: checked });
+                      }}
+                    />
+                  </GroupRow>
+                </Group>
+
+                <button
+                  type='button'
+                  onClick={() => update(() => DEFAULT_EDIT_STATE, 'revert')}
+                  className='text-destructive w-full text-center text-[15px] hover:underline'
+                >
+                  Revert to original
+                </button>
+              </div>
+            )}
+          </div>
         </aside>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -394,7 +377,7 @@ function ToolButton({
       onClick={onClick}
       className={cn(
         'focus-visible:ring-ring flex h-11 items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2 [&_svg]:size-5',
-        active ? 'bg-primary text-white' : 'bg-white/10 hover:bg-white/15',
+        active ? 'bg-primary text-primary-foreground' : 'bg-secondary hover:bg-foreground/15',
       )}
     >
       {children}

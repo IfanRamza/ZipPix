@@ -17,6 +17,7 @@ const segment = (marker: number, payload: number[] = [0, 0]) => [
   (payload.length + 2) & 255,
   ...payload,
 ];
+const ICC = [...'ICC_PROFILE\0'].map((c) => c.charCodeAt(0));
 const jpeg = (...segments: number[][]) =>
   bytes([0xff, 0xd8], ...segments, [0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);
 
@@ -40,7 +41,7 @@ const webp = (...chunks: Uint8Array[]) => {
 
 describe('hasPrivateMetadata', () => {
   it('passes a JPEG with only JFIF, ICC and quantisation tables', () => {
-    const file = jpeg(segment(0xe0, [74, 70, 73, 70, 0]), segment(0xe2), segment(0xdb));
+    const file = jpeg(segment(0xe0, [74, 70, 73, 70, 0]), segment(0xe2, ICC), segment(0xdb));
     expect(hasPrivateMetadata(file, 'image/jpeg')).toBe(false);
   });
 
@@ -48,6 +49,8 @@ describe('hasPrivateMetadata', () => {
     ['EXIF/XMP (APP1)', 0xe1],
     ['IPTC (APP13)', 0xed],
     ['a comment', 0xfe],
+    ['C2PA provenance (APP11)', 0xeb],
+    ['an embedded preview (APP2 without a colour profile)', 0xe2],
   ])('flags a JPEG with %s', (_, marker) => {
     expect(hasPrivateMetadata(jpeg(segment(0xe0), segment(marker)), 'image/jpeg')).toBe(true);
   });
@@ -62,8 +65,18 @@ describe('hasPrivateMetadata', () => {
     expect(hasPrivateMetadata(png('IHDR', 'PLTE', 'IDAT', 'IEND'), 'image/png')).toBe(false);
   });
 
-  it.each(['tEXt', 'iTXt', 'zTXt', 'eXIf', 'tIME'])('flags a PNG with %s', (type) => {
-    expect(hasPrivateMetadata(png('IHDR', 'IDAT', type, 'IEND'), 'image/png')).toBe(true);
+  it.each(['tEXt', 'iTXt', 'zTXt', 'eXIf', 'tIME', 'caBX', 'prVt'])(
+    'flags a PNG with %s',
+    (type) => {
+      expect(hasPrivateMetadata(png('IHDR', 'IDAT', type, 'IEND'), 'image/png')).toBe(true);
+    },
+  );
+
+  it('flags data appended after the image', () => {
+    const extra = [...'video'].map((c) => c.charCodeAt(0));
+    const append = (file: Uint8Array) => new Uint8Array([...file, ...extra]);
+    expect(hasPrivateMetadata(append(jpeg(segment(0xdb))), 'image/jpeg')).toBe(true);
+    expect(hasPrivateMetadata(append(png('IHDR', 'IDAT', 'IEND')), 'image/png')).toBe(true);
   });
 
   it('passes a plain WebP, including odd-sized padded chunks', () => {
@@ -72,7 +85,7 @@ describe('hasPrivateMetadata', () => {
     ).toBe(false);
   });
 
-  it.each(['EXIF', 'XMP '])('flags a WebP with %s', (type) => {
+  it.each(['EXIF', 'XMP ', 'C2PA'])('flags a WebP with %s', (type) => {
     const file = webp(webpChunk('VP8X', 10), webpChunk('VP8 ', 4), webpChunk(type, 3));
     expect(hasPrivateMetadata(file, 'image/webp')).toBe(true);
   });

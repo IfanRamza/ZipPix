@@ -1,7 +1,5 @@
 import path from 'path';
 
-const DIST_DIR = path.resolve('./dist');
-
 /**
  * Security headers applied to all responses.
  * CSP is also in index.html <meta> as a fallback, but HTTP headers
@@ -52,9 +50,9 @@ function withHeaders(response: Response, pathname: string): Response {
   });
 }
 
-const server = Bun.serve({
-  port: 4001,
-  async fetch(req) {
+/** Serves the built app from `distDir`, and nothing outside it */
+export function createHandler(distDir: string) {
+  return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
 
     // Decode and resolve the requested path (malformed encodings are rejected)
@@ -64,10 +62,14 @@ const server = Bun.serve({
     } catch {
       return withHeaders(new Response('Bad Request', { status: 400 }), url.pathname);
     }
-    const resolved = path.resolve(DIST_DIR, '.' + decoded);
+    // The file system rejects null bytes by throwing
+    if (decoded.includes('\0')) {
+      return withHeaders(new Response('Bad Request', { status: 400 }), url.pathname);
+    }
+    const resolved = path.resolve(distDir, '.' + decoded);
 
-    // Block path traversal — resolved path MUST stay inside DIST_DIR
-    if (!resolved.startsWith(DIST_DIR + path.sep) && resolved !== DIST_DIR) {
+    // Block path traversal — resolved path MUST stay inside distDir
+    if (!resolved.startsWith(distDir + path.sep) && resolved !== distDir) {
       return withHeaders(new Response('Forbidden', { status: 403 }), url.pathname);
     }
 
@@ -82,8 +84,11 @@ const server = Bun.serve({
     }
 
     // SPA fallback
-    return withHeaders(new Response(Bun.file(path.join(DIST_DIR, 'index.html'))), '/index.html');
-  },
-});
+    return withHeaders(new Response(Bun.file(path.join(distDir, 'index.html'))), '/index.html');
+  };
+}
 
-console.log(`Serving on http://localhost:${server.port}`);
+if (import.meta.main) {
+  const server = Bun.serve({ port: 4001, fetch: createHandler(path.resolve('./dist')) });
+  console.log(`Serving on http://localhost:${server.port}`);
+}

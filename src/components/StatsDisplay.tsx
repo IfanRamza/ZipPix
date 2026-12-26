@@ -1,4 +1,5 @@
 import { formatLabel } from '@/lib/formats';
+import { WaterFill } from '@/components/ui/water-fill';
 import { calculateReduction, cn, formatBytes } from '@/lib/utils';
 import type { ImageDimensions } from '@/types';
 import { ArrowRight } from 'lucide-react';
@@ -50,12 +51,14 @@ export function StatsDisplay({
       <div
         aria-live='polite'
         className={cn(
-          'col-span-3 flex items-baseline justify-center gap-1.5 rounded-2xl px-4 py-3 transition-opacity sm:col-span-1 sm:block sm:min-w-28 sm:text-right',
-          smaller ? 'bg-success/10 text-success' : 'bg-secondary text-muted-foreground',
+          'relative isolate col-span-3 flex items-baseline justify-center gap-1.5 overflow-hidden rounded-2xl px-4 py-3 transition-opacity sm:col-span-1 sm:block sm:min-w-28 sm:py-5 sm:text-right',
+          smaller ? 'bg-secondary text-foreground' : 'bg-secondary text-muted-foreground',
           isCompressing && 'opacity-50',
         )}
       >
-        <p className='tabular text-[28px] leading-none font-semibold tracking-tight'>
+        {/* The water level is what is left of the original size */}
+        {smaller && <WaterFill level={100 - reduction} />}
+        <p className='tabular font-display text-[30px] leading-none font-semibold tracking-tight'>
           {ready ? `${smaller ? '−' : '+'}${formatReduction(reduction)}%` : '—'}
         </p>
         <p className='text-[12px] font-medium sm:mt-1'>{smaller ? 'smaller' : 'size change'}</p>

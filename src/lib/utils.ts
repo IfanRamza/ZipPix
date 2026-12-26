@@ -8,18 +8,6 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * @deprecated Use strictSanitizeFilename from '@/lib/security' instead.
- * Re-exported for backward compatibility.
- */
-export { strictSanitizeFilename as sanitizeFilename } from '@/lib/security';
-
-/**
- * @deprecated Use validateFileSignature from '@/lib/security' instead.
- * Re-exported for backward compatibility.
- */
-export { validateFileSignature as checkMagicBytes } from '@/lib/security';
-
-/**
  * Format bytes to human readable string
  */
 export function formatBytes(bytes: number, decimals: number = 2): string {

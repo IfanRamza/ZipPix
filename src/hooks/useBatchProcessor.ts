@@ -1,6 +1,6 @@
 import { useBatchStore } from '@/store/batchStore';
 import type { BatchItem, CompressionSettings } from '@/types';
-import { createCompressionWorker, type CompressionResponse } from '@/workers';
+import { createCompressionWorker, WORKER_FAILED, type CompressionResponse } from '@/workers';
 import { useCallback, useEffect, useRef } from 'react';
 
 /** Run up to N images in parallel, one per worker, capped to keep memory sane */
@@ -9,18 +9,16 @@ function getPoolSize(): number {
   return Math.max(1, Math.min(4, Math.floor(cores / 2)));
 }
 
+/** Resolves with null when the worker itself failed; it is of no more use then */
 function runOnWorker(
   worker: Worker,
   item: BatchItem,
   settings: CompressionSettings,
-): Promise<CompressionResponse> {
+): Promise<CompressionResponse | null> {
   return new Promise((resolve) => {
-    const onMessage = (event: MessageEvent<CompressionResponse>) => {
-      if (event.data.id !== item.id) return;
-      worker.removeEventListener('message', onMessage);
-      resolve(event.data);
-    };
-    worker.addEventListener('message', onMessage);
+    // One item at a time per worker, so the next message is always the answer
+    worker.onmessage = (event: MessageEvent<CompressionResponse>) => resolve(event.data);
+    worker.onerror = () => resolve(null);
     worker.postMessage({ type: 'COMPRESS', id: item.id, source: item.file, settings });
   });
 }
@@ -30,15 +28,14 @@ function runOnWorker(
  * Pausing stops dispatching new items; in-flight items finish normally.
  */
 export function useBatchProcessor() {
-  const poolRef = useRef<Worker[]>([]);
+  const poolRef = useRef<(Worker | undefined)[]>([]);
   const runningRef = useRef(false);
   const isProcessing = useBatchStore((s) => s.isProcessing);
   const isPaused = useBatchStore((s) => s.isPaused);
 
   useEffect(() => {
-    poolRef.current = Array.from({ length: getPoolSize() }, createCompressionWorker);
     return () => {
-      poolRef.current.forEach((w) => w.terminate());
+      poolRef.current.forEach((w) => w?.terminate());
       poolRef.current = [];
       // Anything in flight is lost with the workers: put it back in the queue
       const { items, updateItem, stopProcessing } = useBatchStore.getState();
@@ -62,12 +59,19 @@ export function useBatchProcessor() {
       return next;
     };
 
-    const lane = async (worker: Worker) => {
+    const pool = poolRef.current;
+    const lane = async (_: unknown, slot: number) => {
       for (let item = takeNext(); item; item = takeNext()) {
+        // Created right before use: a load failure is only reported once, to whoever listens
+        const worker = (pool[slot] ??= createCompressionWorker());
         const result = await runOnWorker(worker, item, settings);
+        if (!result) {
+          worker.terminate();
+          pool[slot] = undefined;
+        }
         const { updateItem, items } = useBatchStore.getState();
         if (!items.some((i) => i.id === item!.id)) continue; // removed meanwhile
-        if (result.type === 'SUCCESS') {
+        if (result?.type === 'SUCCESS') {
           updateItem(item.id, {
             status: 'complete',
             compressedBlob: result.blob,
@@ -77,13 +81,13 @@ export function useBatchProcessor() {
             reusedSource: result.reusedSource,
           });
         } else {
-          updateItem(item.id, { status: 'error', error: result.error });
+          updateItem(item.id, { status: 'error', error: result?.error ?? WORKER_FAILED });
         }
       }
     };
 
     try {
-      await Promise.all(poolRef.current.map(lane));
+      await Promise.all(Array.from({ length: getPoolSize() }, lane));
     } finally {
       runningRef.current = false;
       const state = useBatchStore.getState();

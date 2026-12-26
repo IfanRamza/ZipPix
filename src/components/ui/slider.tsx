@@ -11,7 +11,10 @@ function Slider({
   max = 100,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root>) {
-  const count = (Array.isArray(value) ? value : (defaultValue ?? [min])).length;
+  const values = value ?? defaultValue ?? [min];
+  // Ranges that cross zero fill from zero, so "no change" looks empty
+  const percent = (v: number) => ((v - min) / (max - min)) * 100;
+  const zero = min < 0 && max > 0 ? percent(0) : null;
 
   return (
     <SliderPrimitive.Root
@@ -27,9 +30,19 @@ function Slider({
       {...props}
     >
       <SliderPrimitive.Track className='bg-secondary relative h-1 grow overflow-hidden rounded-full'>
-        <SliderPrimitive.Range className='bg-primary absolute h-full' />
+        {zero === null ? (
+          <SliderPrimitive.Range className='bg-primary absolute h-full' />
+        ) : (
+          <span
+            className='bg-primary absolute h-full'
+            style={{
+              left: `${Math.min(zero, percent(values[0]))}%`,
+              width: `${Math.abs(percent(values[0]) - zero)}%`,
+            }}
+          />
+        )}
       </SliderPrimitive.Track>
-      {Array.from({ length: count }, (_, index) => (
+      {values.map((_, index) => (
         <SliderPrimitive.Thumb
           key={index}
           aria-label={props['aria-label']}
