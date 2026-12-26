@@ -1,3 +1,4 @@
+import { mayBeAnimated } from '@/lib/animation';
 import { formatFromMime } from '@/lib/formats';
 import { getImageDimensions } from '@/lib/image';
 import { sourceOf } from '@/lib/intake';
@@ -35,11 +36,12 @@ export const useImageStore = create<AppState>()(
         const source = sourceOf(file);
 
         // Get dimensions and metadata in parallel
-        let dimensions, metadata;
+        let dimensions, metadata, animated;
         try {
-          [dimensions, metadata] = await Promise.all([
+          [dimensions, metadata, animated] = await Promise.all([
             getImageDimensions(previewUrl),
             parseMetadata(source.file),
+            mayBeAnimated(source.file),
           ]);
         } catch (error) {
           URL.revokeObjectURL(previewUrl);
@@ -59,6 +61,7 @@ export const useImageStore = create<AppState>()(
             size: source.size,
             dimensions,
             metadata: metadata ?? undefined,
+            animated,
           },
           // Reset edits & output, and drop any explicit size from the previous image
           editState: DEFAULT_EDIT_STATE,

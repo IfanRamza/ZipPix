@@ -122,6 +122,8 @@ export interface ImageFileState {
   dimensions: ImageDimensions;
   /** 'unknown' when the file may hold metadata that can't be listed */
   metadata?: ParsedMetadata | 'unknown';
+  /** Only the first frame survives compression */
+  animated: boolean;
 }
 
 export interface CompressedImageState {
@@ -190,6 +192,8 @@ export interface BatchItem {
   file: File;
   /** Small generated thumbnail (object URL), set once decoded */
   thumbnailUrl?: string;
+  /** Only the first frame survives compression */
+  animated?: boolean;
   outputFilename: string; // Editable output filename (without extension)
   status: 'queued' | 'processing' | 'complete' | 'error';
   width?: number;

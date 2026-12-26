@@ -143,6 +143,12 @@ export default function ImageEditor({ file, imageUrl, onClose }: ImageEditorProp
     setTool('adjust');
   };
 
+  /** Leave without saving, but never throw away edits by accident */
+  const cancel = () => {
+    const unsaved = canUndo || (tool === 'crop' && cropTool.result());
+    if (!unsaved || window.confirm('Discard your edits?')) onClose();
+  };
+
   const changeTool = (next: Tool) => {
     if (tool === 'crop') commitCrop();
     setTool(next);
@@ -163,13 +169,18 @@ export default function ImageEditor({ file, imageUrl, onClose }: ImageEditorProp
       onCancel={(e) => {
         // Escape: let React unmount the editor instead of only hiding it
         e.preventDefault();
-        onClose();
+        cancel();
+      }}
+      // The browser may close a dialog on a repeated Escape without asking us
+      onClose={() => {
+        const dialog = dialogRef.current;
+        if (dialog && !dialog.open) dialog.showModal();
       }}
       className='motion-safe:animate-in motion-safe:fade-in editor-theme text-foreground bg-background fixed inset-0 m-0 flex size-full max-h-none max-w-none flex-col duration-200'
     >
       {/* Top bar */}
       <div className='flex shrink-0 flex-wrap items-center justify-between gap-y-2 px-3 py-2 sm:px-5'>
-        <Button variant='ghost' onClick={onClose}>
+        <Button variant='ghost' onClick={cancel}>
           Cancel
         </Button>
         <SegmentedControl<Tool>
@@ -244,8 +255,8 @@ export default function ImageEditor({ file, imageUrl, onClose }: ImageEditorProp
 
         {/* Inspector */}
         <aside className='relative isolate flex max-h-[42dvh] shrink-0 flex-col md:max-h-none md:w-80'>
-          {/* Stays at the bottom of the panel while the controls scroll over it */}
-          <Waves className='absolute inset-x-0 bottom-0 -z-10' />
+          {/* Behind the scrolling controls. Still, because the pause button is out of reach here */}
+          <Waves className='absolute inset-x-0 bottom-0 -z-10 [&_svg]:animate-none' />
           <div className='min-h-0 flex-1 overflow-y-auto p-4 md:p-5'>
             {tool === 'crop' ? (
               <CropPanel

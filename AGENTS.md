@@ -45,7 +45,7 @@ Compose from what exists before writing markup: look through `components/ui/` fi
 
 ## Motion
 
-Animate `transform` and `opacity`. Wrap anything that loops in the `ambient` class so the footer's pause button controls it. Reduced motion is handled globally in `index.css`. `WaterFill` always shows a real quantity.
+Animate `transform` and `opacity` only, in SVG too: one looping `stroke-*` property kept the whole beach repainting. Wrap anything that loops in the `ambient` class so the footer's pause button controls it. Reduced motion is handled globally in `index.css`. `WaterFill` always shows a real quantity.
 
 ## Adding a compression setting
 
@@ -67,4 +67,4 @@ A setting touches every layer; missing one fails silently:
 - `lib/sourceReuse.ts` lists the file parts known to be harmless. Keep it an allowlist: it backs the promise that metadata is stripped.
 - The IMG.LY CDN may only be contacted after the user switches on background removal. The privacy policy says so.
 - `zod` stays on 3 because `@imgly/background-removal` breaks on 4. CI ignores that one advisory.
-- The Bun version lives in `Dockerfile` and in `packageManager` in `package.json`. Change both.
+- The Bun version lives in `Dockerfile` and in `packageManager` in `package.json`. Change both. A test fails when they differ, which is expected on Dependabot's image updates.

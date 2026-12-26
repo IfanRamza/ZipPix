@@ -68,6 +68,6 @@ jobs:
         env:
           DOKPLOY_DEPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK_URL }}
         run: |
-          curl -sSf -X POST "$DOKPLOY_DEPLOY_WEBHOOK_URL" \
+          curl -sS --fail-with-body -X POST "$DOKPLOY_DEPLOY_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             --max-time 30

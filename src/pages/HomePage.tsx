@@ -294,8 +294,8 @@ export function HomePage() {
               </Notice>
             )
           )}
-          {sourceOf(originalImage.file).type === 'image/gif' && (
-            <Notice tone='info'>If this GIF is animated, only its first frame is kept.</Notice>
+          {originalImage.animated && (
+            <Notice tone='info'>If this image is animated, only its first frame is kept.</Notice>
           )}
           {status.error && <Notice tone='error'>{status.error}</Notice>}
         </aside>

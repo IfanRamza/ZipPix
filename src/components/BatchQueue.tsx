@@ -57,7 +57,7 @@ const BatchQueueItem = memo(function BatchQueueItem({
               {item.targetMet === false && <span className='text-warning'> · over target</span>}
             </>
           )}
-          {source.type === 'image/gif' && ' · first frame only'}
+          {item.animated && ' · first frame only'}
           {item.status === 'error' && <span className='text-destructive'> · {item.error}</span>}
         </p>
       </div>

@@ -55,9 +55,16 @@ describe('sanitizeBaseName', () => {
     );
   });
 
+  test('drops dots at the end without touching the rest', () => {
+    expect(sanitizeBaseName('foto.')).toBe('foto');
+    expect(sanitizeBaseName('Dr. Budi Jr.')).toBe('Dr. Budi Jr');
+    expect(sanitizeBaseName('wait...')).toBe('wait');
+  });
+
   test('never returns an empty name', () => {
-    expect(sanitizeBaseName('')).toBe('untitled');
-    expect(sanitizeBaseName('  ')).toBe('untitled');
+    for (const name of ['', '  ', '.', '...', '<b>', 'folder/']) {
+      expect(sanitizeBaseName(name)).toBe('untitled');
+    }
   });
 });
 

@@ -169,6 +169,44 @@ test.describe('Single image flow', () => {
     await expect(page.getByText('WebP · 100×300')).toBeVisible();
   });
 
+  test('leaving the editor asks before discarding edits', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    const editor = page.getByRole('dialog');
+    const open = async () => {
+      await page.getByRole('button', { name: 'Edit' }).click();
+      await expect(editor).toBeVisible();
+    };
+    let asked = 0;
+    let answer = false;
+    page.on('dialog', (dialog) => {
+      asked++;
+      return answer ? dialog.accept() : dialog.dismiss();
+    });
+
+    // Nothing to lose: no question
+    await open();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    expect(asked).toBe(0);
+
+    await open();
+    await page.getByRole('radio', { name: 'Watermark' }).click();
+    await page.getByLabel('Watermark text').fill('For Bank ABC only');
+    // Repeated on purpose: browsers may force a dialog shut on the second Escape
+    for (let i = 1; i <= 3; i++) {
+      await page.keyboard.press('Escape');
+      await expect.poll(() => asked).toBe(i);
+      await expect(page.getByLabel('Watermark text')).toHaveValue('For Bank ABC only');
+      expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(true);
+    }
+
+    answer = true;
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(editor).toBeHidden();
+    await expect(page.getByText('No edits')).toBeVisible();
+  });
+
   test('edits can be undone, redone and compared with the original', async ({ page }) => {
     await page.goto('/');
     await page.locator('input[type="file"]').setInputFiles({
@@ -333,7 +371,7 @@ test.describe('Single image flow', () => {
     await expect(mismatch).toBeHidden();
   });
 
-  test('warns that an animated GIF becomes a still image', async ({ page }) => {
+  test('warns that an animation becomes a still image', async ({ page }) => {
     const gif = {
       name: 'wave.gif',
       mimeType: 'image/gif',
@@ -689,6 +727,30 @@ test.describe('Missing files', () => {
     await page.unroute('**/compression.worker*');
     await page.getByRole('button', { name: 'Start Processing' }).click();
     await expect(page.getByText('2/2')).toBeVisible();
+  });
+
+  test('a page that cannot load reloads by itself when nothing is open', async ({ page }) => {
+    let failures = 0;
+    await page.route('**/pages/BatchPage*', (route) =>
+      failures++ ? route.continue() : route.fulfill(gone),
+    );
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Batch' }).click();
+    await expect(page.getByText('Drop up to 20 images')).toBeVisible();
+    expect(failures).toBeGreaterThan(1);
+  });
+
+  test('a missing helper never costs the user their first image', async ({ page }) => {
+    let blocked = 0;
+    await page.route(/exifr/, (route) => {
+      blocked++;
+      return route.fulfill(gone);
+    });
+    await page.goto('/');
+    await page.locator('input[type="file"]').setInputFiles('public/icon-192.png');
+    await expect(page.getByRole('heading', { name: 'icon-192.png' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
+    expect(blocked).toBeGreaterThan(0);
   });
 
   test('an editor that cannot load does not take the image with it', async ({ page }) => {

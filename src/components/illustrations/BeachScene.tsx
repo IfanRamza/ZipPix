@@ -160,7 +160,16 @@ export function BeachScene({ className }: { className?: string }) {
       <g transform={PLANE.ground}>
         <g clipPath='url(#beach-slab)'>
           <path d={BEACH} fill='none' stroke='var(--scene-shallow)' strokeWidth='64' />
-          <path d={BEACH} fill='none' stroke='#ffffff' strokeWidth='10' className='animate-lap' />
+          {/* Foam that washes in and out: a wide band fades, the edge stays */}
+          <path
+            d={BEACH}
+            fill='none'
+            stroke='#ffffff'
+            strokeWidth='30'
+            opacity='0'
+            className='animate-lap'
+          />
+          <path d={BEACH} fill='none' stroke='#ffffff' strokeWidth='10' />
           <g
             fill='none'
             stroke='#ffffff'

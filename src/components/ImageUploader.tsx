@@ -8,17 +8,12 @@ interface ImageUploaderProps {
   onUpload: (file: File) => void | Promise<void>;
   /** Called instead of onUpload for several images. Resolves with a message if none could be used. */
   onMultiple?: (files: File[]) => Promise<string | null>;
-  maxSize?: number; // in bytes
 }
 
 export const ACCEPTED_TYPES =
   'image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif,.heic,.heif';
 
-export function ImageUploader({
-  onUpload,
-  onMultiple,
-  maxSize = MAX_FILE_SIZE,
-}: ImageUploaderProps) {
+export function ImageUploader({ onUpload, onMultiple }: ImageUploaderProps) {
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -29,13 +24,9 @@ export function ImageUploader({
       setIsVerifying(true);
       try {
         // Security: magic bytes are verified so a renamed file can't masquerade as an image
-        const result = await prepareImage(file, maxSize);
+        const result = await prepareImage(file);
         if (!result.ok) {
-          setError(
-            result.error === 'size'
-              ? `File is larger than ${Math.round(maxSize / 1024 / 1024)} MB.`
-              : INTAKE_MESSAGES[result.error],
-          );
+          setError(INTAKE_MESSAGES[result.error]);
           return;
         }
         await onUpload(result.file);
@@ -46,7 +37,7 @@ export function ImageUploader({
         setIsVerifying(false);
       }
     },
-    [maxSize, onUpload],
+    [onUpload],
   );
 
   const processSeveral = async (files: File[], handle: NonNullable<typeof onMultiple>) => {
@@ -80,7 +71,7 @@ export function ImageUploader({
     <Dropzone
       title='Drop your image here'
       buttonLabel='Select Image'
-      hint={`, up to ${Math.round(maxSize / 1024 / 1024)} MB`}
+      hint={`, up to ${MAX_FILE_SIZE / 1024 / 1024} MB`}
       icon='photo'
       busy={isVerifying}
       onOpenPicker={openPicker}

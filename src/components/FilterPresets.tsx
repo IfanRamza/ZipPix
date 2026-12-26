@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 type Look = Pick<EditState, 'brightness' | 'contrast' | 'saturation'>;
 
 /** Each look is a starting point: it only moves the sliders below it */
+// shortcut: looks can't tint the image, add a colour step to editPipeline when one has to
 const PRESETS: { label: string; look: Look }[] = [
   { label: 'Original', look: { brightness: 0, contrast: 0, saturation: 0 } },
   { label: 'Sunny', look: { brightness: 12, contrast: 6, saturation: 25 } },

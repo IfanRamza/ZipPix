@@ -33,9 +33,9 @@ export function sourceOf(file: File): SourceInfo {
  * Validate one file and make it decodable: cheap type/size checks first,
  * then magic bytes, then HEIC → PNG conversion when needed.
  */
-export async function prepareImage(file: File, maxSize = MAX_FILE_SIZE): Promise<IntakeResult> {
+export async function prepareImage(file: File): Promise<IntakeResult> {
   if (!validateFileType(file)) return { ok: false, error: 'type' };
-  if (file.size > maxSize) return { ok: false, error: 'size' };
+  if (file.size > MAX_FILE_SIZE) return { ok: false, error: 'size' };
   try {
     if (!(await validateFileSignature(file))) return { ok: false, error: 'signature' };
     if (!(await isHeicFile(file))) return { ok: true, file };

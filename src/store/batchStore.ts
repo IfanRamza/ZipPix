@@ -1,3 +1,4 @@
+import { mayBeAnimated } from '@/lib/animation';
 import { createThumbnail } from '@/lib/image';
 import { sourceOf, verifyImageFiles } from '@/lib/intake';
 import { persistSettings } from '@/lib/persistedSettings';
@@ -123,6 +124,7 @@ export const useBatchStore = create<BatchStore>()(
         void (async () => {
           for (const item of newItems) {
             try {
+              get().updateItem(item.id, { animated: await mayBeAnimated(item.file) });
               const thumb = await createThumbnail(item.file);
               if (!get().items.some((i) => i.id === item.id)) {
                 URL.revokeObjectURL(thumb.url);

@@ -22,7 +22,9 @@ export async function validateFileSignature(file: File): Promise<boolean> {
  * the name ("Screenshot at 10.30.15") from being mistaken for an extension.
  */
 export function sanitizeBaseName(base: string): string {
-  return strictSanitizeFilename(`${base.trim() || 'untitled'}.png`).slice(0, -'.png'.length);
+  // A dot at the end would join the extension's into "..", which is stripped as traversal
+  const name = `${base.replace(/[. ]+$/, '')}.png`;
+  return strictSanitizeFilename(name).slice(0, -'.png'.length) || 'untitled';
 }
 
 /**

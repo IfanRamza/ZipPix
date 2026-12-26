@@ -96,6 +96,17 @@ test.describe('Accessibility', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
 
+    // The pause button is behind the editor, so nothing in here may loop
+    const looping = await page
+      .getByRole('dialog')
+      .evaluate(
+        (el) =>
+          el
+            .getAnimations({ subtree: true })
+            .filter((a) => a.effect?.getTiming().iterations === Infinity).length,
+      );
+    expect(looping).toBe(0);
+
     // Focus may visit the browser's own controls (body), but never the page behind
     for (let i = 0; i < 40; i++) {
       await page.keyboard.press('Tab');
