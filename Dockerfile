@@ -1,6 +1,6 @@
 # Pinned to an exact release so security fixes are deliberate upgrades.
 # Keep in step with "packageManager" in package.json, which CI installs.
-FROM oven/bun:1.4.5-alpine AS base
+FROM oven/bun:1.5.0-alpine AS base
 
 # ── Stage 1: Install & Build ──
 FROM base AS build
